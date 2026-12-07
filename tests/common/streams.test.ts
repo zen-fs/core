@@ -19,6 +19,31 @@ suite('Streams', () => {
 		}
 	});
 
+	test('createReadStream reads 64 KiB chunks when highWaterMark is 0', async () => {
+		fs.writeFileSync('/hwm0.bin', new Uint8Array(100_000));
+		try {
+			const sizes: number[] = [];
+			for await (const chunk of fs.createReadStream('/hwm0.bin', { highWaterMark: 0 })) sizes.push(chunk.byteLength);
+			assert.deepEqual(sizes, [65536, 34464]);
+		} finally {
+			fs.unlinkSync('/hwm0.bin');
+		}
+	});
+
+	test('createReadStream reads data when the default highWaterMark is 0', async () => {
+		fs.writeFileSync('/hwm0.txt', 'data');
+		const previous = getDefaultHighWaterMark(false);
+		setDefaultHighWaterMark(false, 0);
+		try {
+			const chunks: string[] = [];
+			for await (const chunk of fs.createReadStream('/hwm0.txt', 'utf8')) chunks.push(chunk);
+			assert.equal(chunks.join(''), 'data');
+		} finally {
+			setDefaultHighWaterMark(false, previous);
+			fs.unlinkSync('/hwm0.txt');
+		}
+	});
+
 	suite('fs option with short writes', () => {
 		type WriteCallback = (error: Error | null, bytesWritten: number, buffers?: Uint8Array[]) => void;
 

@@ -201,7 +201,7 @@ export class ReadStream extends Readable implements fs.ReadStream {
 				const internal = handle.readableWebStream({
 					start: opts.start,
 					end: opts.end === undefined ? undefined : opts.end + 1,
-					chunkSize: this.readableHighWaterMark,
+					chunkSize: this.readableHighWaterMark || 64 * 1024,
 				});
 				this.reader = internal.getReader();
 				this.pending = false;
