@@ -236,6 +236,10 @@ Object.defineProperties(StatsCommon.prototype, {
  * @see http://man7.org/linux/man-pages/man2/stat.2.html
  */
 export class Stats extends StatsCommon<number> implements Node.Stats, StatsLike {
+	public static isStats(value: unknown): value is Stats | BigIntStats {
+		return value instanceof StatsCommon;
+	}
+
 	protected get _isBigint(): false {
 		return false;
 	}
