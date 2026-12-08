@@ -24,7 +24,7 @@ import { contextOf } from '../internal/contexts.js';
 import { assertRemovable, hasAccess, InodeFlags, isDirectory } from '../internal/inode.js';
 import { _globDescent, dirname, join, matchesGlob, relative, resolve } from '../path.js';
 import '../polyfills.js';
-import { normalizeMode, normalizeOptions, normalizePath, normalizeTime, validateFD } from '../utils.js';
+import { normalizeOptions, normalizePath, normalizeTime, validateFD } from '../utils.js';
 import {
 	cpCheckPaths,
 	cpError,
@@ -45,6 +45,7 @@ import {
 	type WriteFileData,
 	invalidArgumentValue,
 	outOfRange,
+	parseFileMode,
 	validateType,
 } from './utils.js';
 import * as _async from '../vfs/async.js';
@@ -234,9 +235,7 @@ export class FileHandle implements promises.FileHandle {
 	 * @param mode A file mode. If a string is passed, it is parsed as an octal integer.
 	 */
 	public async chmod(mode: fs.Mode): Promise<void> {
-		const numMode = normalizeMode(mode, -1);
-		if (numMode < 0) throw UV('EINVAL', 'chmod', this.vfs.path);
-		await this.vfs.chmod(numMode);
+		await this.vfs.chmod(parseFileMode(mode, 'mode'));
 		this._emitChange();
 	}
 
@@ -843,8 +842,8 @@ unlink satisfies typeof promises.unlink;
  * @param flag {@link https://nodejs.org/api/fs.html#file-system-flags}
  * @param mode Mode to use to open the file. Can be ignored if the filesystem doesn't support permissions.
  */
-export async function open(this: V_Context, path: fs.PathLike, flag?: fs.OpenMode | null, mode: fs.Mode = 0o644): Promise<FileHandle> {
-	const handle = await _async.open(this, path, { flag: flag ?? 'r', mode });
+export async function open(this: V_Context, path: fs.PathLike, flag?: fs.OpenMode | null, mode?: fs.Mode | null): Promise<FileHandle> {
+	const handle = await _async.open(this, path, { flag: flag ?? 'r', mode: parseFileMode(mode, 'mode', 0o644) });
 	return new FileHandle(this, toFD(handle));
 }
 open satisfies typeof promises.open;
@@ -882,7 +881,7 @@ export async function readFile(
 ): Promise<Buffer | string> {
 	const options = normalizeOptions(_options, null, 'r', 0o444);
 	checkAborted(typeof _options == 'object' ? _options?.signal : undefined);
-	await using opened = typeof path == 'object' && 'fd' in path ? undefined : await open.call(this, path, options.flag, options.mode);
+	await using opened = typeof path == 'object' && 'fd' in path ? undefined : await open.call(this, path, options.flag, 0o444);
 	const handle = opened ?? (path as FileHandle);
 	return await handle.readFile(_options as ReadFileOptions);
 }
@@ -902,11 +901,12 @@ export async function writeFile(
 	data: FileContents | Stream | Iterable<string | ArrayBufferView> | AsyncIterable<string | ArrayBufferView>,
 	_options?: (fs.ObjectEncodingOptions & Abortable & { mode?: fs.Mode; flag?: fs.OpenMode; flush?: boolean }) | BufferEncoding | null,
 ): Promise<void> {
+	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o644);
 	if (!isIterableData(data)) validateData(data);
 	const signal = typeof _options == 'object' ? _options?.signal : undefined;
 	checkAborted(signal);
 	const options = normalizeOptions(_options, 'utf8', 'w+', 0o644);
-	await using opened = path instanceof FileHandle ? undefined : await open.call(this, (path as fs.PathLike).toString(), options.flag, options.mode);
+	await using opened = path instanceof FileHandle ? undefined : await open.call(this, (path as fs.PathLike).toString(), options.flag, mode);
 	const handle = opened ?? (path as FileHandle);
 	await handle.writeFile(data, { ...options, signal });
 }
@@ -924,6 +924,7 @@ export async function appendFile(
 	data: FileContents | Iterable<string | ArrayBufferView> | AsyncIterable<string | ArrayBufferView>,
 	_options?: BufferEncoding | (fs.EncodingOption & { mode?: fs.Mode; flag?: fs.OpenMode }) | null,
 ): Promise<void> {
+	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o644);
 	const options = normalizeOptions(_options, 'utf8', 'a', 0o644);
 	const flag = flags.parse(options.flag);
 	const $ex = { syscall: 'write', path: path instanceof FileHandle ? path['vfs'].path : path.toString() };
@@ -932,7 +933,7 @@ export async function appendFile(
 
 	if (!isIterableData(data)) validateData(data);
 
-	await using opened = typeof path == 'object' && 'fd' in path ? undefined : await open.call(this, path as string, options.flag, options.mode);
+	await using opened = typeof path == 'object' && 'fd' in path ? undefined : await open.call(this, path as string, options.flag, mode);
 	const handle = opened ?? (path as FileHandle);
 
 	await handle.appendFile(data, options);
@@ -978,8 +979,8 @@ export async function mkdir(
 	path: fs.PathLike,
 	options?: fs.Mode | fs.MakeDirectoryOptions | null,
 ): Promise<string | undefined | void> {
-	options = typeof options === 'object' ? options : { mode: options };
-	const mode = normalizeMode(options?.mode, 0o777);
+	options = typeof options == 'number' || typeof options == 'string' ? { mode: options } : options || {};
+	const mode = parseFileMode(options.mode, 'mode', 0o777);
 
 	return await _async.mkdir.call(this, path, { ...options, mode });
 }
@@ -1106,12 +1107,12 @@ export async function lchown(this: V_Context, path: fs.PathLike, uid: number, gi
 lchown satisfies typeof promises.lchown;
 
 export async function chmod(this: V_Context, path: fs.PathLike, mode: fs.Mode): Promise<void> {
-	await _async.chmod.call(this, path, mode, false);
+	await _async.chmod.call(this, path, parseFileMode(mode, 'mode'), false);
 }
 chmod satisfies typeof promises.chmod;
 
 export async function lchmod(this: V_Context, path: fs.PathLike, mode: fs.Mode): Promise<void> {
-	await _async.chmod.call(this, path, mode, true);
+	await _async.chmod.call(this, path, parseFileMode(mode, 'mode'), true);
 }
 lchmod satisfies typeof promises.lchmod;
 

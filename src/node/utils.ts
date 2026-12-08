@@ -127,6 +127,31 @@ export function validateMaxDepth(maxDepth: number): void {
 }
 
 /**
+ * Validates a file mode like Node, returning it as a number.
+ * Octal strings are parsed, and `fallback` is used when `value` is nullish.
+ */
+export function parseFileMode(value: unknown, name: string, fallback?: number): number {
+	value ??= fallback;
+	if (typeof value == 'string') {
+		if (!/^[0-7]+$/.test(value)) throw invalidArgumentValue(name, value, 'must be a 32-bit unsigned integer or an octal string');
+		value = parseInt(value, 8);
+	}
+	validateType(value, name, 'number');
+	if (!Number.isInteger(value)) throw outOfRange(name, 'an integer', value);
+	if (value < 0 || value > 0x7fffffff) throw outOfRange(name, '>= 0 && <= 2147483647', value);
+	return value + 0;
+}
+
+/**
+ * Validates the mode from the options of `mkdir` and `mkdirSync`, returning `0o777` if there is none.
+ */
+export function parseMkdirMode(options: unknown): number {
+	if (typeof options == 'number' || typeof options == 'string') return parseFileMode(options, 'mode');
+	const mode = options ? (options as fs.MakeDirectoryOptions).mode : undefined;
+	return mode === undefined ? 0o777 : parseFileMode(mode, 'options.mode');
+}
+
+/**
  * Throws Node's `ERR_INVALID_ARG_TYPE` unless `path` is a string, `Uint8Array`, or `URL`.
  */
 export function validatePathType(path: unknown, name: string = 'path'): asserts path is fs.PathLike {

@@ -14,7 +14,7 @@ import { contextOf } from '../internal/contexts.js';
 import { wrap } from '../internal/error.js';
 import { assertRemovable, hasAccess, isDirectory } from '../internal/inode.js';
 import { _globDescent, dirname, join, matchesGlob, relative, resolve } from '../path.js';
-import { normalizeMode, normalizeOptions, normalizePath, normalizeTime } from '../utils.js';
+import { normalizeOptions, normalizePath, normalizeTime } from '../utils.js';
 import {
 	blobType,
 	cpCheckPaths,
@@ -30,6 +30,8 @@ import {
 	validateData,
 	validateMaxDepth,
 	validateOpenDirOptions,
+	parseFileMode,
+	parseMkdirMode,
 	validatePathType,
 } from './utils.js';
 import { checkAccess } from '../vfs/config.js';
@@ -135,8 +137,8 @@ unlinkSync satisfies typeof fs.unlinkSync;
  * @see https://nodejs.org/api/fs.html#fsopensyncpath-flags-mode
  * @param flag {@link https://nodejs.org/api/fs.html#file-system-flags}
  */
-export function openSync(this: V_Context, path: fs.PathLike, flag?: fs.OpenMode | null, mode: fs.Mode | null = 0o644): number {
-	return toFD(_sync.open(this, path, { flag: flag ?? 'r', mode }));
+export function openSync(this: V_Context, path: fs.PathLike, flag?: fs.OpenMode | null, mode?: fs.Mode | null): number {
+	return toFD(_sync.open(this, path, { flag: flag ?? 'r', mode: parseFileMode(mode, 'mode', 0o644) }));
 }
 openSync satisfies typeof fs.openSync;
 
@@ -217,6 +219,7 @@ export function writeFileSync(
 	_options: fs.WriteFileOptions | BufferEncoding = {},
 ): void {
 	const options = normalizeOptions(_options, 'utf8', 'w+', 0o644);
+	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o644);
 	const flag = flags.parse(options.flag);
 	if (!(flag & constants.O_WRONLY || flag & constants.O_RDWR)) {
 		throw new Exception(Errno.EINVAL, 'Flag passed to writeFile must allow for writing');
@@ -227,7 +230,7 @@ export function writeFileSync(
 	if (!encodedData) {
 		throw new Exception(Errno.EINVAL, 'Data not specified');
 	}
-	using opened = typeof path == 'number' ? undefined : _sync.open(this, path.toString(), { flag, mode: options.mode });
+	using opened = typeof path == 'number' ? undefined : _sync.open(this, path.toString(), { flag, mode });
 	const file = opened ?? fromFD(this, path as number);
 	file.writeSync(encodedData, 0, encodedData.byteLength);
 	emitChange(this, 'change', file.path);
@@ -242,6 +245,7 @@ writeFileSync satisfies typeof fs.writeFileSync;
  */
 export function appendFileSync(this: V_Context, filename: fs.PathOrFileDescriptor, data: FileContents, _options: fs.WriteFileOptions = {}): void {
 	const options = normalizeOptions(_options, 'utf8', 'a+', 0o644);
+	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o644);
 	const flag = flags.parse(options.flag);
 	if (!(flag & constants.O_APPEND)) {
 		throw new Exception(Errno.EINVAL, 'Flag passed to appendFile must allow for appending');
@@ -250,7 +254,7 @@ export function appendFileSync(this: V_Context, filename: fs.PathOrFileDescripto
 	const encodedData =
 		typeof data == 'string' ? Buffer.from(data, options.encoding!) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 
-	using opened = typeof filename == 'number' ? undefined : _sync.open(this, normalizePath.call(this, filename), { flag, mode: options.mode });
+	using opened = typeof filename == 'number' ? undefined : _sync.open(this, normalizePath.call(this, filename), { flag, mode });
 	const file = opened ?? fromFD(this, filename as number);
 	file.writeSync(encodedData, 0, encodedData.byteLength);
 	emitChange(this, 'change', file.path);
@@ -393,11 +397,7 @@ export function fchownSync(this: V_Context, fd: number, uid: number, gid: number
 fchownSync satisfies typeof fs.fchownSync;
 
 export function fchmodSync(this: V_Context, fd: number, mode: number | string): void {
-	const numMode = normalizeMode(mode, -1);
-	if (numMode < 0) {
-		throw new Exception(Errno.EINVAL, `Invalid mode.`);
-	}
-	fromFD(this, fd).chmodSync(numMode);
+	fromFD(this, fd).chmodSync(parseFileMode(mode, 'mode'));
 }
 fchmodSync satisfies typeof fs.fchmodSync;
 
@@ -431,9 +431,8 @@ export function mkdirSync(this: V_Context, path: fs.PathLike, options: fs.MakeDi
 export function mkdirSync(this: V_Context, path: fs.PathLike, options?: fs.Mode | (fs.MakeDirectoryOptions & { recursive?: false }) | null): void;
 export function mkdirSync(this: V_Context, path: fs.PathLike, options?: fs.Mode | fs.MakeDirectoryOptions | null): string | undefined;
 export function mkdirSync(this: V_Context, path: fs.PathLike, options?: fs.Mode | fs.MakeDirectoryOptions | null): string | undefined | void {
-	options = typeof options === 'object' ? options : { mode: options };
-	const mode = normalizeMode(options?.mode, 0o777);
-	return _sync.mkdir.call(this, path, { ...options, mode });
+	const mode = parseMkdirMode(options);
+	return _sync.mkdir.call(this, path, { ...(typeof options == 'object' ? options : {}), mode });
 }
 mkdirSync satisfies typeof fs.mkdirSync;
 
@@ -545,12 +544,12 @@ export function lchownSync(this: V_Context, path: fs.PathLike, uid: number, gid:
 lchownSync satisfies typeof fs.lchownSync;
 
 export function chmodSync(this: V_Context, path: fs.PathLike, mode: fs.Mode): void {
-	_sync.chmod.call(this, path, mode);
+	_sync.chmod.call(this, path, parseFileMode(mode, 'mode'));
 }
 chmodSync satisfies typeof fs.chmodSync;
 
 export function lchmodSync(this: V_Context, path: fs.PathLike, mode: number | string): void {
-	_sync.chmod.call(this, path, mode, true);
+	_sync.chmod.call(this, path, parseFileMode(mode, 'mode'), true);
 }
 lchmodSync satisfies typeof fs.lchmodSync;
 

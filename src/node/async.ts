@@ -13,8 +13,8 @@ import type { GlobOptionsU } from './types.js';
 import { Buffer } from 'buffer';
 import { UV, type Exception } from 'kerium';
 import { R_OK } from '../constants.js';
-import { normalizeMode, normalizePath } from '../utils.js';
-import { blobType, promisifyResults, setPromisified, validateData, validateOpenDirOptions } from './utils.js';
+import { normalizePath } from '../utils.js';
+import { blobType, parseFileMode, parseMkdirMode, promisifyResults, setPromisified, validateData, validateOpenDirOptions } from './utils.js';
 import { FSWatcher, StatWatcher } from '../vfs/watchers.js';
 import * as promises from './promises.js';
 import { BigIntStats } from './stats.js';
@@ -145,7 +145,7 @@ export function open(
 ): void {
 	if (typeof flag == 'function') [cb, flag] = [flag, undefined];
 	if (typeof cbMode == 'function') [cb, cbMode] = [cbMode, undefined];
-	promises.open.call(this, path, flag, normalizeMode(cbMode, 0o644)).then(handle => cb(null, handle.fd), cb);
+	promises.open.call(this, path, flag, parseFileMode(cbMode, 'mode', 0o644)).then(handle => cb(null, handle.fd), cb);
 }
 open satisfies Omit<typeof fs.open, '__promisify__'>;
 
@@ -213,6 +213,7 @@ export function writeFile(
 	cb: Callback = nop,
 ): void {
 	cb = typeof cbEncOpts === 'function' ? cbEncOpts : cb;
+	parseFileMode(typeof cbEncOpts == 'object' ? cbEncOpts?.mode : undefined, 'mode', 0o644);
 	promises.writeFile
 		.call(
 			this,
@@ -250,6 +251,7 @@ export function appendFile(
 ): void {
 	const optionsOrEncoding = typeof cbEncOpts != 'function' ? cbEncOpts : undefined;
 	cb = typeof cbEncOpts === 'function' ? cbEncOpts : cb;
+	parseFileMode(typeof cbEncOpts == 'object' ? cbEncOpts?.mode : undefined, 'mode', 0o644);
 	promises.appendFile
 		.call(this, typeof filename == 'number' ? new promises.FileHandle(this, filename) : filename, data, optionsOrEncoding)
 		.then(() => cb(null), cb);
@@ -430,7 +432,7 @@ export function fchown(this: V_Context, fd: number, uid: number, gid: number, cb
 fchown satisfies Omit<typeof fs.fchown, '__promisify__'>;
 
 export function fchmod(this: V_Context, fd: number, mode: string | number, cb: Callback): void {
-	new promises.FileHandle(this, fd).chmod(mode).then(() => cb(null), cb);
+	new promises.FileHandle(this, fd).chmod(parseFileMode(mode, 'mode')).then(() => cb(null), cb);
 }
 fchmod satisfies Omit<typeof fs.fchmod, '__promisify__'>;
 
@@ -467,6 +469,7 @@ export function mkdir(
 	cb: Callback<[string?]> = nop,
 ): void {
 	if (typeof options == 'function') [cb, options] = [options, undefined];
+	parseMkdirMode(options);
 	promises.mkdir.call(this, path, options).then(first => cb(null, first), cb);
 }
 mkdir satisfies Omit<typeof fs.mkdir, '__promisify__'>;
@@ -542,12 +545,12 @@ export function lchown(this: V_Context, path: fs.PathLike, uid: number, gid: num
 lchown satisfies Omit<typeof fs.lchown, '__promisify__'>;
 
 export function chmod(this: V_Context, path: fs.PathLike, mode: number | string, cb: Callback = nop): void {
-	promises.chmod.call(this, path, mode).then(() => cb(null), cb);
+	promises.chmod.call(this, path, parseFileMode(mode, 'mode')).then(() => cb(null), cb);
 }
 chmod satisfies Omit<typeof fs.chmod, '__promisify__'>;
 
 export function lchmod(this: V_Context, path: fs.PathLike, mode: number | string, cb: Callback = nop): void {
-	promises.lchmod.call(this, path, mode).then(() => cb(null), cb);
+	promises.lchmod.call(this, path, parseFileMode(mode, 'mode')).then(() => cb(null), cb);
 }
 lchmod satisfies Omit<typeof fs.lchmod, '__promisify__'>;
 
@@ -690,6 +693,7 @@ function streamHandle(
 	options: ReadStreamOptions | WriteStreamOptions,
 ): promises.FileHandle | OperationsHandle | Promise<promises.FileHandle | OperationsHandle> {
 	const { fd } = options;
+	if (fd == null) parseFileMode(options.mode, 'options.mode', 0o666);
 	const operations = options.fs as StreamOperations | undefined;
 	if (operations) {
 		validateOperations(operations, defaultFlags == 'r' ? 'read' : 'write', options);
