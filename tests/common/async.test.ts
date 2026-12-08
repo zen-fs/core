@@ -2,6 +2,7 @@
 import { Async, configureCache, InMemoryStore, StoreFS, type CacheOption } from '@zenfs/core';
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 
 class AsyncMemory extends Async(StoreFS) {}
 
@@ -130,7 +131,7 @@ suite('Async()', () => {
 		assert.throws(() => readSync(fs, '/b'), { code: 'EAGAIN' });
 
 		await fs.sync();
-		await new Promise(resolve => setTimeout(resolve));
+		await setTimeout(0);
 		assert.deepEqual(readSync(fs, '/b'), new Uint8Array(4).fill(2));
 	});
 
@@ -177,7 +178,7 @@ suite('Async()', () => {
 		assert.throws(() => readSync(fs, '/b'), { code: 'EAGAIN' });
 
 		await fs.sync();
-		await new Promise(resolve => setTimeout(resolve));
+		await setTimeout(0);
 		assert.deepEqual(readSync(fs, '/b'), new Uint8Array([2, 9, 2, 2]));
 	});
 
@@ -191,6 +192,42 @@ suite('Async()', () => {
 		fs[configureCache]!(4);
 		assert.throws(() => readSync(fs, '/b'), { code: 'EAGAIN' });
 		readSync(fs, '/a');
+	});
+
+	test('async writes do not keep every byte in the cache #322', async () => {
+		const fs = await create('1 MiB');
+
+		fs.createFileSync('/small', options);
+		fs.writeSync('/small', new Uint8Array([1, 2, 3]), 0);
+
+		const shard = new Uint8Array(256 * 1024).fill(7);
+		for (let i = 0; i < 16; i++) {
+			await fs.createFile(`/shard-${i}`, options);
+			await fs.write(`/shard-${i}`, shard, 0);
+			assert(fs._cache && fs._cache.totalSize <= 1048576);
+		}
+
+		let cached = 0;
+		for (let i = 0; i < 16; i++) {
+			try {
+				readSync(fs, `/shard-${i}`);
+				cached++;
+			} catch (e: any) {
+				assert.equal(e.code, 'EAGAIN');
+			}
+		}
+		assert(cached > 0 && cached <= 4, `${cached} shards are cached`);
+		assert.deepEqual(readSync(fs, '/shard-15'), shard);
+
+		assert.equal(fs.statSync('/small').size, 3);
+		try {
+			readSync(fs, '/small');
+		} catch (e: any) {
+			assert.equal(e.code, 'EAGAIN');
+			await fs.sync();
+			await setTimeout(0);
+		}
+		assert.deepEqual(readSync(fs, '/small'), new Uint8Array([1, 2, 3]));
 	});
 
 	test('sync methods throw when the cache is disabled', async () => {
