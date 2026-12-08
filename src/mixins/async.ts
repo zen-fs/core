@@ -27,6 +27,9 @@ export interface AsyncMixin extends Pick<FileSystem, Exclude<_SyncFSKeys, 'exist
 	/** Restrict how many files are loaded into the cache at once @internal @protected */
 	_crossCopySemaphore?: Semaphore;
 
+	/** Used for synchronous operations. @internal @protected */
+	_cache?: AsyncCache;
+
 	ready(): Promise<void>;
 
 	sync(): Promise<void>;
@@ -82,7 +85,7 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 		private _cacheSize: number | false = Infinity;
 
 		/** The cache used for synchronous operations, once it has been created by `ready` */
-		protected _cache?: AsyncCache;
+		_cache?: AsyncCache;
 
 		/** Files whose data is being loaded into the cache */
 		private _loading = new Map<string, Promise<void>>();
