@@ -25,6 +25,9 @@ export class VNode extends RwLockable {
 	/** The smallest size this vnode has been truncated to since the last sync, if it has been truncated */
 	protected truncatedTo?: number;
 
+	/** The size of the file on the backend, as of the last sync */
+	protected storedSize: number;
+
 	/** Whether `inode` has changes that have not been synced to the backend */
 	public metadataDirty: boolean = false;
 
@@ -46,6 +49,7 @@ export class VNode extends RwLockable {
 		this.paths.add(path);
 		this._lastPath = path;
 		this.data = new Resource(inode.ino, inode.size, { sparse: true });
+		this.storedSize = inode.size;
 	}
 
 	public get ino(): bigint {
@@ -143,8 +147,19 @@ export class VNode extends RwLockable {
 		return count;
 	}
 
+	/**
+	 * Throws `ENOSPC` if the file system does not have room for the file to grow to `end`.
+	 * Only the growth of this file since the last sync is counted, so a sync can still run out of space.
+	 */
+	protected checkSpace(end: number): void {
+		if (end <= this.inode.size) return;
+		const { totalSpace, freeSpace } = this.fs.usage();
+		if (totalSpace && end - this.storedSize > freeSpace) throw withErrno('ENOSPC');
+	}
+
 	protected _writeCached(data: Uint8Array, offset: number): number {
 		const end = offset + data.byteLength;
+		this.checkSpace(end);
 
 		// Copy since the region can keep a reference and the caller may reuse the buffer
 		this.data.add(data.slice(), offset);
@@ -188,7 +203,10 @@ export class VNode extends RwLockable {
 
 	/** Write all unsynced data to the backend, then metadata */
 	public async sync(): Promise<void> {
-		if (this.needsPreTruncate) await this.fs.touch(this.path, { size: this.truncatedTo });
+		if (this.needsPreTruncate) {
+			await this.fs.touch(this.path, { size: this.truncatedTo });
+			this.storedSize = this.truncatedTo!;
+		}
 		this.truncatedTo = undefined;
 
 		for (const range of this.dirtyRanges) {
@@ -206,10 +224,14 @@ export class VNode extends RwLockable {
 		if (!this.metadataDirty) return;
 		if (!this.fs.attributes.has('no_write')) await this.fs.touch(this.path, this.inode);
 		this.metadataDirty = false;
+		this.storedSize = this.inode.size;
 	}
 
 	public syncSync(): void {
-		if (this.needsPreTruncate) this.fs.touchSync(this.path, { size: this.truncatedTo });
+		if (this.needsPreTruncate) {
+			this.fs.touchSync(this.path, { size: this.truncatedTo });
+			this.storedSize = this.truncatedTo!;
+		}
 		this.truncatedTo = undefined;
 
 		for (const range of this.dirtyRanges) {
@@ -227,5 +249,6 @@ export class VNode extends RwLockable {
 		if (!this.metadataDirty) return;
 		if (!this.fs.attributes.has('no_write')) this.fs.touchSync(this.path, this.inode);
 		this.metadataDirty = false;
+		this.storedSize = this.inode.size;
 	}
 }
