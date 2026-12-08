@@ -9,6 +9,12 @@ import { illegalConstructor, temporal } from './utils.js';
 
 const _nsMultiplier = 1_000_000n;
 
+/** Converts milliseconds to nanoseconds, keeping the fraction of a millisecond */
+function toNs(ms: number | bigint): bigint {
+	if (typeof ms == 'bigint') return ms * _nsMultiplier;
+	return BigInt(Math.trunc(ms)) * _nsMultiplier + BigInt(Math.round((ms % 1) * 1e6));
+}
+
 /** Passed to the constructor by `from`, so stats can't be constructed directly */
 const kConstruct = Symbol('Stats constructor');
 
@@ -177,19 +183,19 @@ export abstract class StatsCommon<T extends number | bigint> implements Node.Sta
 	}
 
 	public get atimeNs(): bigint {
-		return BigInt(this.atimeMs) * _nsMultiplier;
+		return toNs(this.atimeMs);
 	}
 
 	public get mtimeNs(): bigint {
-		return BigInt(this.mtimeMs) * _nsMultiplier;
+		return toNs(this.mtimeMs);
 	}
 
 	public get ctimeNs(): bigint {
-		return BigInt(this.ctimeMs) * _nsMultiplier;
+		return toNs(this.ctimeMs);
 	}
 
 	public get birthtimeNs(): bigint {
-		return BigInt(this.birthtimeMs) * _nsMultiplier;
+		return toNs(this.birthtimeMs);
 	}
 }
 

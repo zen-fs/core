@@ -23,4 +23,12 @@ suite('Stats', () => {
 		assert.equal(partial.size, 10);
 		assert(partial.isDirectory());
 	});
+
+	test('nanosecond timestamps keep fractions of a millisecond', () => {
+		fs.writeFileSync('/ns.txt', 'data');
+		fs.utimesSync('/ns.txt', 1.00025, 1.00025);
+		const stats = fs.statSync('/ns.txt');
+		assert.equal(stats.mtimeNs, 1_000_250_000n);
+		assert.equal(BigIntStats.from(stats).mtimeNs, 1_000_000_000n);
+	});
 });
