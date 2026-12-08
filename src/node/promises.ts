@@ -1266,10 +1266,13 @@ access satisfies typeof promises.access;
 export async function rm(this: V_Context, path: fs.PathLike, options?: fs.RmOptions) {
 	path = normalizePath.call(this, path);
 
-	const stats = await lstat.call<V_Context, [string], Promise<Stats>>(this, path).catch((error: Exception) => {
-		if (error.code == 'ENOENT' && options?.force) return undefined;
-		throw error;
-	});
+	let stats: Stats | undefined;
+	try {
+		path = await _async.resolveParentReferences(this, path);
+		stats = await lstat.call<V_Context, [string], Promise<Stats>>(this, path);
+	} catch (error) {
+		if ((error as Exception).code != 'ENOENT' || !options?.force) throw error;
+	}
 
 	if (!stats) return;
 
@@ -1418,6 +1421,9 @@ export async function cp(this: V_Context, source: fs.PathLike, destination: fs.P
 	destination = normalizePath.call(this, destination);
 
 	if (opts?.filter && !(await opts.filter(source, destination))) return;
+
+	source = await _async.resolveParentReferences(this, source);
+	destination = await _async.resolveParentReferences(this, destination);
 
 	const statFn = opts?.dereference ? stat : lstat;
 	const srcStats = await statFn.call<V_Context, [string], Promise<Stats>>(this, source);

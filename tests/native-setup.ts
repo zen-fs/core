@@ -45,7 +45,12 @@ function toNative(path: PathLike): string | Buffer | URL {
 	path = path.toString();
 	// Do not map the empty path, so it still results in ENOENT
 	if (!path) return path;
-	const mapped = join(root, resolve('/', path));
+	const parts: string[] = [];
+	for (const part of path.split('/')) {
+		if (!part || part == '.' || (part == '..' && !parts.length)) continue;
+		parts.push(part);
+	}
+	const mapped = [root, ...parts].join('/');
 	return isBuffer ? Buffer.from(mapped) : mapped;
 }
 

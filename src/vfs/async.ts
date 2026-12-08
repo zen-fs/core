@@ -9,7 +9,7 @@ import * as constants from '../constants.js';
 import { applyUmask, contextOf } from '../internal/contexts.js';
 import { assertRemovable, assertSearchable, hasAccess, isDirectory, isSymbolicLink, type InodeLike } from '../internal/inode.js';
 import { basename, dirname, join, parse, resolve as resolvePath } from '../path.js';
-import { normalizeMode, normalizePath, normalizeTime } from '../utils.js';
+import { absolute, hasParentReference, normalizeMode, normalizePath, normalizeTime } from '../utils.js';
 import { checkAccess, resolveFullWalk } from './config.js';
 import { type Dirent, ifToDt } from './dir.js';
 import { Handle } from './file.js';
@@ -24,7 +24,8 @@ import { emitChange } from './watchers.js';
  * @internal @hidden
  */
 export async function resolve($: V_Context, path: string, preserveSymlinks?: boolean, extra?: ExceptionExtra): Promise<ResolvedPath> {
-	path = resolvePath.call($, path);
+	path = absolute.call($, path);
+	if (hasParentReference(path)) return await resolve($, await applyParentReference($, path, extra), preserveSymlinks, extra);
 
 	/* Try to resolve it directly. If this works,
 	that means we don't need to perform any resolution for parent directories. */
@@ -55,6 +56,30 @@ export async function resolve($: V_Context, path: string, preserveSymlinks?: boo
 
 	const fullPath = join(parent.fullPath, basename(path));
 	return { ...resolveMount(fullPath, $), fullPath };
+}
+
+/**
+ * Applies the first `..` in a path to the real directory before it.
+ */
+async function applyParentReference($: V_Context, path: string, extra?: ExceptionExtra): Promise<string> {
+	const parts = path.split('/');
+	const index = parts.indexOf('..');
+	const { fullPath, stats } = await resolve($, parts.slice(0, index).join('/') || '/', false, extra);
+	const $ex = { syscall: 'stat', path, ...extra };
+	if (!stats) throw UV('ENOENT', $ex);
+	if (!isDirectory(stats)) throw UV('ENOTDIR', $ex);
+	return [dirname(fullPath), ...parts.slice(index + 1)].join('/');
+}
+
+/**
+ * Resolves each `..` in a path against the real parent, without following a symbolic link as the last component.
+ * @category VFS
+ * @internal @hidden
+ */
+export async function resolveParentReferences($: V_Context, path: string): Promise<string> {
+	if (!hasParentReference(path)) return path;
+	if (basename(path) == '..') return (await resolve($, path)).fullPath;
+	return join((await resolve($, dirname(path))).fullPath, basename(path));
 }
 
 async function statReal($: V_Context, real: string): Promise<InodeLike> {
@@ -102,6 +127,7 @@ async function resolveWalk($: V_Context, walk: Walk, real: string, stats: InodeL
 		});
 
 		if (!nextStats) {
+			if (pending.includes('..')) throw UV('ENOENT', $ex);
 			const fullPath = join(next, ...pending.reverse());
 			return { ...resolveMount(fullPath, $), fullPath };
 		}
@@ -208,6 +234,8 @@ export async function mkdir(this: V_Context, path: PathLike, options: MkdirOptio
 
 	const $ex = { syscall: 'mkdir', path: original };
 
+	if (recursive && hasParentReference(original)) return await mkdirEach.call(this, original, options.mode);
+
 	const { fullPath: realParent } = await resolve(this, dirname(original), false, $ex);
 	const { fs, cache, path: target } = resolveMount(join(realParent, basename(original)), this, $ex);
 
@@ -254,6 +282,33 @@ export async function mkdir(this: V_Context, path: PathLike, options: MkdirOptio
 
 	await __create(original, target);
 	return firstCreated;
+}
+
+/**
+ * Creates a directory, returning `false` if there is already a directory at `path`.
+ */
+async function mkdirOnce(this: V_Context, path: string, mode?: number): Promise<boolean> {
+	try {
+		await mkdir.call(this, path, { mode });
+		return true;
+	} catch (e: any) {
+		if (e.code != 'EEXIST' || !isDirectory(await stat.call(this, path, false))) throw e;
+		return false;
+	}
+}
+
+/**
+ * Recursively creates a directory one path at a time, so a `..` after a missing directory applies to that directory once it exists.
+ * @returns The first directory created
+ */
+async function mkdirEach(this: V_Context, path: string, mode?: number): Promise<string | undefined> {
+	try {
+		return (await mkdirOnce.call(this, path, mode)) ? path : undefined;
+	} catch (e: any) {
+		if (e.code != 'ENOENT' || path == '/') throw e;
+	}
+	const first = await mkdirEach.call(this, dirname(path), mode);
+	return (await mkdirOnce.call(this, path, mode)) ? (first ?? path) : first;
 }
 
 export async function readdir(this: V_Context, path: PathLike, options: ReaddirOptions = {}): Promise<Dirent[]> {

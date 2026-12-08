@@ -11,7 +11,7 @@ import { applyUmask, contextOf } from '../internal/contexts.js';
 import { wrap } from '../internal/error.js';
 import { assertRemovable, assertSearchable, hasAccess, isDirectory, isSymbolicLink } from '../internal/inode.js';
 import { basename, dirname, join, parse, resolve as resolvePath } from '../path.js';
-import { normalizeMode, normalizePath, normalizeTime } from '../utils.js';
+import { absolute, hasParentReference, normalizeMode, normalizePath, normalizeTime } from '../utils.js';
 import { cacheOf } from './vcache.js';
 import { checkAccess, resolveFullWalk } from './config.js';
 import { type Dirent, ifToDt } from './dir.js';
@@ -27,7 +27,8 @@ import { emitChange } from './watchers.js';
  * @internal @hidden
  */
 export function resolve($: V_Context, path: string, preserveSymlinks?: boolean, extra?: ExceptionExtra): ResolvedPath {
-	path = resolvePath.call($, path);
+	path = absolute.call($, path);
+	if (hasParentReference(path)) return resolve($, applyParentReference($, path, extra), preserveSymlinks, extra);
 	/* Try to resolve it directly. If this works,
 	that means we don't need to perform any resolution for parent directories. */
 	let isLink = false;
@@ -58,6 +59,30 @@ export function resolve($: V_Context, path: string, preserveSymlinks?: boolean, 
 
 	const fullPath = join(parent.fullPath, basename(path));
 	return { ...resolveMount(fullPath, $), fullPath };
+}
+
+/**
+ * Applies the first `..` in a path to the real directory before it.
+ */
+function applyParentReference($: V_Context, path: string, extra?: ExceptionExtra): string {
+	const parts = path.split('/');
+	const index = parts.indexOf('..');
+	const { fullPath, stats } = resolve($, parts.slice(0, index).join('/') || '/', false, extra);
+	const $ex = { syscall: 'stat', path, ...extra };
+	if (!stats) throw UV('ENOENT', $ex);
+	if (!isDirectory(stats)) throw UV('ENOTDIR', $ex);
+	return [dirname(fullPath), ...parts.slice(index + 1)].join('/');
+}
+
+/**
+ * Resolves each `..` in a path against the real parent, without following a symbolic link as the last component.
+ * @category VFS
+ * @internal @hidden
+ */
+export function resolveParentReferences($: V_Context, path: string): string {
+	if (!hasParentReference(path)) return path;
+	if (basename(path) == '..') return resolve($, path).fullPath;
+	return join(resolve($, dirname(path)).fullPath, basename(path));
 }
 
 function statReal($: V_Context, real: string): InodeLike {
@@ -108,6 +133,7 @@ function resolveWalk($: V_Context, walk: Walk, real: string, stats: InodeLike, p
 			nextStats = resolved.cache.statSync(resolved.path);
 		} catch (e: any) {
 			if (e.code !== 'ENOENT') throw setUVMessage(Object.assign(e, { syscall: 'stat', path: next, ...extra }));
+			if (pending.includes('..')) throw UV('ENOENT', $ex);
 			const fullPath = join(next, ...pending.reverse());
 			return { ...resolveMount(fullPath, $), fullPath };
 		}
@@ -219,6 +245,8 @@ export function mkdir(this: V_Context, path: PathLike, options: MkdirOptions = {
 	const original = normalizePath.call(this, path);
 	const $ex = { syscall: 'mkdir', path: original };
 
+	if (options.recursive && hasParentReference(original)) return mkdirEach.call(this, original, options.mode);
+
 	const { fullPath: realParent } = resolve(this, dirname(original), false, $ex);
 	const { fs, cache, path: target } = resolveMount(join(realParent, basename(original)), this, $ex);
 
@@ -272,6 +300,33 @@ export function mkdir(this: V_Context, path: PathLike, options: MkdirOptions = {
 
 	__create(original, target);
 	return firstCreated;
+}
+
+/**
+ * Creates a directory, returning `false` if there is already a directory at `path`.
+ */
+function mkdirOnce(this: V_Context, path: string, mode?: number): boolean {
+	try {
+		mkdir.call(this, path, { mode });
+		return true;
+	} catch (e: any) {
+		if (e.code != 'EEXIST' || !isDirectory(stat.call(this, path, false))) throw e;
+		return false;
+	}
+}
+
+/**
+ * Recursively creates a directory one path at a time, so a `..` after a missing directory applies to that directory once it exists.
+ * @returns The first directory created
+ */
+function mkdirEach(this: V_Context, path: string, mode?: number): string | undefined {
+	try {
+		return mkdirOnce.call(this, path, mode) ? path : undefined;
+	} catch (e: any) {
+		if (e.code != 'ENOENT' || path == '/') throw e;
+	}
+	const first = mkdirEach.call(this, dirname(path), mode);
+	return mkdirOnce.call(this, path, mode) ? (first ?? path) : first;
 }
 
 export function readdir(this: V_Context, path: PathLike, options: ReaddirOptions = {}): Dirent[] {

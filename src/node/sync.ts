@@ -602,6 +602,7 @@ export function rmSync(this: V_Context, path: fs.PathLike, options?: fs.RmOption
 
 	let stats: Stats | undefined;
 	try {
+		path = _sync.resolveParentReferences(this, path);
 		stats = lstatSync.call<V_Context, [fs.PathLike], Stats>(this, path);
 	} catch (error) {
 		if ((error as Exception).code != 'ENOENT' || !options?.force) throw error;
@@ -783,6 +784,9 @@ export function cpSync(this: V_Context, source: fs.PathLike, destination: fs.Pat
 			});
 		if (!shouldCopy) return;
 	}
+
+	source = _sync.resolveParentReferences(this, source);
+	destination = _sync.resolveParentReferences(this, destination);
 
 	const statFn = opts?.dereference ? statSync : lstatSync;
 	const srcStats = statFn.call<V_Context, [fs.PathLike], Stats>(this, source);

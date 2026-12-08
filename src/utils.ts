@@ -3,9 +3,9 @@ import { withErrno, type Exception } from 'kerium';
 import type * as fs from 'node:fs';
 import type { Worker as NodeWorker } from 'node:worker_threads';
 import type { OptionalTuple } from 'utilium';
-import type { V_Context } from './internal/contexts.js';
+import { contextOf, type V_Context } from './internal/contexts.js';
 import { invalidArgumentType, outOfRange } from './node/utils.js';
-import { resolve } from './path.js';
+import type { AbsolutePath } from './path.js';
 
 export type Callback<Args extends unknown[] = [], NoError = null> = (e: Exception | NoError, ...args: OptionalTuple<Args>) => unknown;
 
@@ -63,9 +63,30 @@ export function normalizeTime(time: fs.TimeLike): number {
 }
 
 /**
- * Normalizes a path
+ * Makes a path absolute, keeping each `..` that follows a component so it can be resolved against the real parent.
  * @internal
- * @todo clean this up and make it so `path.resolve` is only called when an explicit context is passed (i.e. `normalizePath(..., $)` to use `path.resolve`)
+ */
+export function absolute(this: V_Context, path: string): AbsolutePath {
+	const parts: string[] = [];
+	for (const part of (path.startsWith('/') ? path : contextOf(this).pwd + '/' + path).split('/')) {
+		if (!part || part == '.' || (part == '..' && !parts.length)) continue;
+		parts.push(part);
+	}
+	return `/${parts.join('/')}`;
+}
+
+/**
+ * Whether a path has a `..` component
+ * @internal
+ */
+export function hasParentReference(path: string): boolean {
+	return /(^|\/)\.\.(\/|$)/.test(path);
+}
+
+/**
+ * Normalizes a path.
+ * Each `..` that follows a component is kept, since it applies to the real parent once symbolic links are resolved.
+ * @internal
  */
 export function normalizePath(this: V_Context, p: fs.PathLike, noResolve: boolean = false): string {
 	if (typeof p == 'number') throw invalidArgumentType('path', ['string', 'Buffer', 'URL'], p);
@@ -80,7 +101,7 @@ export function normalizePath(this: V_Context, p: fs.PathLike, noResolve: boolea
 	p = p.replaceAll(/[/\\]+/g, '/');
 
 	// Note: PWD is not resolved here, it is resolved later.
-	return noResolve ? p : resolve.call(this, p);
+	return noResolve ? p : absolute.call(this, p);
 }
 
 /**
