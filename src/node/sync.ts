@@ -135,7 +135,7 @@ unlinkSync satisfies typeof fs.unlinkSync;
  * @see https://nodejs.org/api/fs.html#fsopensyncpath-flags-mode
  * @param flag {@link https://nodejs.org/api/fs.html#file-system-flags}
  */
-export function openSync(this: V_Context, path: fs.PathLike, flag?: fs.OpenMode | null, mode: fs.Mode | null = constants.F_OK): number {
+export function openSync(this: V_Context, path: fs.PathLike, flag?: fs.OpenMode | null, mode: fs.Mode | null = 0o644): number {
 	return toFD(_sync.open(this, path, { flag: flag ?? 'r', mode }));
 }
 openSync satisfies typeof fs.openSync;
