@@ -49,13 +49,6 @@ export type CaseFold = 'upper' | 'lower';
  */
 export interface FileSystemAttributes {
 	/**
-	 * If set disables async file systems from preloading their contents.
-	 * This means *sync operations will not work* (unless the contents are cached)
-	 * It has no affect on sync file systems.
-	 */
-	no_async_preload: void;
-
-	/**
 	 * Currently unused. In the future, this will disable caching.
 	 * Analogous to `S_DAX` on every file.
 	 */
@@ -146,6 +139,18 @@ export interface StreamOptions {
 const defaultChunkSize = 0x10000;
 
 /**
+ * How a file system caches data: `true` to cache without a limit, a size like `512 MiB` (or a number of bytes) to limit it, or a falsy value to disable it.
+ * @category Backends and Configuration
+ */
+export type CacheOption = boolean | string | number | null;
+
+/**
+ * The method a file system implements to have its cache configured with the `cache` option.
+ * @category Backends and Configuration
+ */
+export const configureCache: unique symbol = Symbol('configureCache');
+
+/**
  * Provides a consistent and easy to use internal API.
  * Default implementations for `exists` and `existsSync` are included.
  * If you are extending this class, note that every path is an absolute path and all arguments are present.
@@ -154,6 +159,9 @@ const defaultChunkSize = 0x10000;
  */
 export abstract class FileSystem {
 	public label?: string;
+
+	/** Configures the file system's cache, if it has one */
+	public [configureCache]?(option: CacheOption): void;
 
 	/**
 	 * The last place this file system was mounted

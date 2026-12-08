@@ -22,7 +22,7 @@ export async function setup(config: Config): Promise<void> {
 		}
 	}
 
-	await configureSingle({ backend: Fetch, baseUrl: 'http://localhost:1', index: index.toJSON(), disableAsyncCache: true });
+	await configureSingle({ backend: Fetch, baseUrl: 'http://localhost:1', index: index.toJSON(), cache: false });
 }
 
 export async function test(config: Config) {

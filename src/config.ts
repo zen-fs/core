@@ -5,7 +5,7 @@ import { log, withErrno } from 'kerium';
 import { checkOptions, isBackend, isBackendConfig } from './backends/backend.js';
 import { defaultContext } from './internal/contexts.js';
 import { createCredentials } from './internal/credentials.js';
-import { FileSystem } from './internal/filesystem.js';
+import { configureCache, FileSystem } from './internal/filesystem.js';
 import { exists, mkdir, stat } from './node/promises.js';
 import { existsSync, mkdirSync, statSync } from './node/sync.js';
 import { _setVFSConfig } from './vfs/config.js';
@@ -16,7 +16,7 @@ import { flush, mount, umount, umountSync } from './vfs/shared.js';
  * @category Backends and Configuration
  */
 export function configureFileSystem(fs: FileSystem, config: SharedConfig): void {
-	if (config.disableAsyncCache) fs.attributes.set('no_async_preload');
+	if (config.cache !== undefined) fs[configureCache]?.(config.cache);
 	if (config.caseFold) fs.attributes.set('case_fold', config.caseFold);
 }
 
@@ -280,6 +280,17 @@ function mountWithMkdirSync(path: string, fs: FileSystem): void {
 const _defaultDirectories = ['/tmp', '/var', '/etc'];
 
 /**
+ * Converts a mount configuration for a backend to one that inherits the shared options of `configuration`.
+ */
+function inheritConfig<T extends Backend>(mountConfig: MountConfiguration<T>, configuration: SharedConfig): MountConfiguration<T> {
+	const config = isBackend(mountConfig) ? ({ backend: mountConfig } as BackendConfiguration<T>) : mountConfig;
+	if (!isBackendConfig(config)) return config;
+	config.cache ??= configuration.cache;
+	config.caseFold ??= configuration.caseFold;
+	return config;
+}
+
+/**
  * Configures ZenFS with `configuration`
  * @category Backends and Configuration
  * @see Configuration
@@ -300,24 +311,28 @@ export async function configure<T extends ConfigMounts>(configuration: Partial<C
 
 	if (configuration.log) log.configure(configuration.log);
 
+	/** File systems configured from their mount configuration, which the global configuration does not override */
+	const configured = new Set<FileSystem>();
+
 	if (configuration.mounts) {
 		// sort to make sure any root replacement is done first
 		for (const [_point, mountConfig] of Object.entries(configuration.mounts).sort(([a], [b]) => (a.length > b.length ? 1 : -1))) {
 			const point = _point.startsWith('/') ? _point : '/' + _point;
 
-			if (isBackendConfig(mountConfig)) {
-				mountConfig.disableAsyncCache ??= configuration.disableAsyncCache || false;
-				mountConfig.caseFold ??= configuration.caseFold;
-			}
+			const config = inheritConfig(mountConfig, configuration);
 
 			if (point == '/') await umount('/');
 
-			await mountWithMkdir(point, await resolveMountConfig(mountConfig));
+			const fs = await resolveMountConfig(config);
+			if (isBackendConfig(config)) configured.add(fs);
+			await mountWithMkdir(point, fs);
 		}
 	}
 
 	for (const fs of defaultContext.mounts.values()) {
+		if (configured.has(fs)) continue;
 		configureFileSystem(fs, configuration);
+		if (fs[configureCache] && configuration.cache !== undefined) await fs.ready();
 	}
 
 	if (configuration.defaultDirectories) {
@@ -352,23 +367,25 @@ export function configureSync<T extends ConfigMounts>(configuration: Partial<Con
 
 	if (configuration.log) log.configure(configuration.log);
 
+	/** File systems configured from their mount configuration, which the global configuration does not override */
+	const configured = new Set<FileSystem>();
+
 	if (configuration.mounts) {
 		for (const [_point, mountConfig] of Object.entries(configuration.mounts).sort(([a], [b]) => (a.length > b.length ? 1 : -1))) {
 			const point = _point.startsWith('/') ? _point : '/' + _point;
 
-			if (isBackendConfig(mountConfig)) {
-				mountConfig.disableAsyncCache ??= configuration.disableAsyncCache || false;
-				mountConfig.caseFold ??= configuration.caseFold;
-			}
+			const config = inheritConfig(mountConfig, configuration);
 
 			if (point == '/') umountSync('/');
 
-			mountWithMkdirSync(point, resolveMountConfigSync(mountConfig));
+			const fs = resolveMountConfigSync(config);
+			if (isBackendConfig(config)) configured.add(fs);
+			mountWithMkdirSync(point, fs);
 		}
 	}
 
 	for (const fs of defaultContext.mounts.values()) {
-		configureFileSystem(fs, configuration);
+		if (!configured.has(fs)) configureFileSystem(fs, configuration);
 	}
 
 	if (configuration.defaultDirectories) {

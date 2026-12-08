@@ -3,8 +3,10 @@ import { withErrno } from 'kerium';
 import type { Semaphore } from 'kerium/locks';
 import { crit, debug, err } from 'kerium/log';
 import { AsyncQueue } from 'utilium/async-queue';
+import { InMemory, type InMemoryStore } from '../backends/memory.js';
 import { StoreFS } from '../backends/store/fs.js';
-import type { CreationOptions, FileSystem, StreamOptions } from '../internal/filesystem.js';
+import type { CacheOption, CreationOptions, FileSystem, StreamOptions } from '../internal/filesystem.js';
+import { configureCache } from '../internal/filesystem.js';
 import { isDirectory, type InodeLike } from '../internal/inode.js';
 import type { IoctlContext } from '../internal/ioctl.js';
 import { join } from '../path.js';
@@ -23,9 +25,6 @@ export type AsyncOperation = {
  * @category Internals
  */
 export interface AsyncMixin extends Pick<FileSystem, Exclude<_SyncFSKeys, 'existsSync'>> {
-	/** @internal @protected */
-	_sync?: FileSystem;
-
 	/** Restrict how many files can be copied across at once @internal @protected */
 	_crossCopySemaphore?: Semaphore;
 
@@ -51,7 +50,8 @@ function isReplay(): boolean {
 /**
  * Async() implements synchronous methods on an asynchronous file system
  *
- * Implementing classes must define `_sync` for the synchronous file system used as a cache.
+ * An in-memory file system is used as a cache, which is configured with the `cache` option.
+ * Disabling it makes synchronous methods throw `ENOTSUP`.
  *
  * Synchronous methods on an asynchronous FS are implemented by performing operations over the in-memory copy,
  * while asynchronously pipelining them to the backing store.
@@ -76,7 +76,30 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 		/** Tracks how many updates to the sync. cache we skipped during initialization */
 		private _skippedCacheUpdates: number = 0;
 
-		abstract _sync?: FileSystem;
+		/** The size limit of the cache, `true` for no limit, or `false` if it is disabled */
+		private _cacheOption: string | number | boolean = true;
+
+		private _cache?: StoreFS<InMemoryStore>;
+
+		private _createCache(): StoreFS<InMemoryStore> {
+			const maxSize = typeof this._cacheOption == 'boolean' ? undefined : this._cacheOption;
+			return InMemory.create({ label: 'cache:' + (this.label || this.name), maxSize });
+		}
+
+		/** The cache used for synchronous operations, if it is enabled */
+		protected get _sync(): StoreFS<InMemoryStore> | undefined {
+			if (this._cacheOption === false) return;
+			return (this._cache ??= this._createCache());
+		}
+
+		/** Replaces the cache, which is loaded by the next `ready` */
+		public [configureCache](option: CacheOption): void {
+			const normalized = option || false;
+			if (normalized === this._cacheOption) return;
+			this._cacheOption = normalized;
+			this._cache = normalized === false ? undefined : this._createCache();
+			this._isInitialized = false;
+		}
 
 		public constructor(...args: any[]) {
 			super(...args);
@@ -91,16 +114,15 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 
 		public async ready(): Promise<void> {
 			await super.ready();
-			if (this._isInitialized || this.attributes.has('no_async_preload')) return;
+			const cache = this._sync;
+			if (this._isInitialized || !cache) return;
 			await this.queue.settled();
 
-			this.checkSync();
-
-			await this._sync.ready();
+			await cache.ready();
 
 			// optimization: for 2 storeFS', we copy at a lower abstraction level.
-			if (this._sync instanceof StoreFS && this instanceof StoreFS) {
-				const sync = this._sync.transaction();
+			if (this instanceof StoreFS) {
+				const sync = cache.transaction();
 				const async = this.transaction();
 
 				const promises = [];
@@ -125,13 +147,9 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 			}
 		}
 
-		protected checkSync(): asserts this is { _sync: FileSystem } {
-			if (this.attributes.has('no_async_preload')) {
-				throw withErrno('ENOTSUP', 'Sync preloading has been disabled for this async file system');
-			}
-			if (!this._sync) {
-				throw crit(withErrno('ENOTSUP', 'No sync cache is attached to this async file system'));
-			}
+		protected checkSync(): asserts this is { _sync: StoreFS<InMemoryStore> } {
+			if (!this._sync) throw withErrno('ENOTSUP', 'The cache for synchronous operations is disabled for this file system');
+			if (!this._isInitialized) throw withErrno('EAGAIN', 'The cache for synchronous operations has not been loaded yet');
 		}
 
 		public renameSync(oldPath: string, newPath: string): void {
@@ -189,7 +207,7 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 		}
 
 		public async sync(): Promise<void> {
-			if (!this.attributes.has('no_async_preload') && this._sync) this._sync.syncSync();
+			this._sync?.syncSync();
 			await this.queue.settled();
 			this.queue.throwIfError();
 		}
@@ -247,20 +265,21 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 
 		/** @internal */
 		protected async crossCopy(path: string): Promise<void> {
-			this.checkSync();
+			const cache = this._sync;
+			if (!cache) return;
 			const stats = await this.stat(path);
 			if (!isDirectory(stats)) {
 				using _ = (await this._crossCopySemaphore?.get()) || { [Symbol.dispose]() {} };
-				this._sync.createFileSync(path, stats);
+				cache.createFileSync(path, stats);
 				const buffer = new Uint8Array(stats.size);
 				await this.read(path, buffer, 0, stats.size);
-				this._sync.writeSync(path, buffer, 0);
-				this._sync.touchSync(path, stats);
+				cache.writeSync(path, buffer, 0);
+				cache.touchSync(path, stats);
 				return;
 			}
 			if (path !== '/') {
-				this._sync.mkdirSync(path, stats);
-				this._sync.touchSync(path, stats);
+				cache.mkdirSync(path, stats);
+				cache.touchSync(path, stats);
 			}
 			const promises = [];
 			for (const file of await this.readdir(path)) {

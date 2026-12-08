@@ -12,7 +12,6 @@ import { Inode } from '../internal/inode.js';
 import * as RPC from '../internal/rpc.js';
 import { Async } from '../mixins/async.js';
 import '../polyfills.js';
-import { InMemory } from './memory.js';
 export { RPC };
 
 /**
@@ -39,9 +38,6 @@ export interface PortOptions {
  */
 export class PortFS<T extends RPC.Channel = RPC.Channel> extends Async(FileSystem) {
 	public readonly port: RPC.Port<T>;
-
-	/** @hidden */
-	_sync = InMemory.create({ label: 'tmpfs:port' });
 
 	/** Constructs a new PortFS instance that connects with the FS running on `options.port`. */
 	public constructor(

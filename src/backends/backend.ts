@@ -3,7 +3,7 @@
 import { withErrno } from 'kerium';
 import { debug, err } from 'kerium/log';
 import type { Entries, RequiredKeys } from 'utilium';
-import type { CaseFold, FileSystem } from '../internal/filesystem.js';
+import type { CacheOption, CaseFold, FileSystem } from '../internal/filesystem.js';
 
 type OptionType =
 	| 'string'
@@ -46,9 +46,11 @@ export type OptionsConfig<T> = {
  */
 export interface SharedConfig {
 	/**
-	 * If set, disables the sync cache and sync operations on async file systems.
+	 * How file systems cache data. Defaults to caching without a limit.
+	 * For asynchronous file systems the cache is what synchronous operations use, so disabling it makes them throw `ENOTSUP`.
+	 * Backends that preload data, like Fetch, stop doing so when it is disabled.
 	 */
-	disableAsyncCache?: boolean;
+	cache?: CacheOption;
 
 	/**
 	 * If set, sets case folding for the file system(s).

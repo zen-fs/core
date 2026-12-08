@@ -230,7 +230,7 @@ const _Fetch = {
 
 		const fs = new FetchFS(index, baseUrl, options.requestInit, options.remoteWrite);
 
-		if (options.disableAsyncCache) return fs;
+		if (options.cache !== undefined && !options.cache) return fs;
 
 		// Iterate over all of the files and cache their contents
 		for (const [path, node] of index) {

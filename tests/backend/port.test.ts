@@ -71,7 +71,7 @@ await suite('FS with MessageChannel', () => {
 	test('configuration', async () => {
 		tmpfs = await resolveMountConfig({ backend: InMemory, label: 'tmp' });
 		attachFS(channel.port2, tmpfs);
-		await configureSingle({ backend: Port, port: channel.port1, disableAsyncCache: true, timeout: 1000 });
+		await configureSingle({ backend: Port, port: channel.port1, cache: false, timeout: 1000 });
 	});
 
 	test('write', async () => {

@@ -23,13 +23,13 @@ const defaultEntries = readdirSync(data);
 
 await configureSingle({
 	backend: Fetch,
-	disableAsyncCache: true,
+	cache: false,
 	remoteWrite: true,
 	baseUrl,
 	index: baseUrl + indexPath,
 });
 
-suite('Fetch with `disableAsyncCache`', () => {
+suite('Fetch with caching disabled', () => {
 	test('Read and write file', async () => {
 		await fs.promises.writeFile('/example', 'test');
 
@@ -57,7 +57,7 @@ suite('Fetch with `disableAsyncCache`', () => {
 
 suite('CopyOnWrite over uncached Fetch #301', () => {
 	test('Overwriting a base-layer file does not need a synchronous copy-up read', async () => {
-		const readable = await resolveMountConfig({ backend: Fetch, disableAsyncCache: true, baseUrl, index: baseUrl + indexPath });
+		const readable = await resolveMountConfig({ backend: Fetch, cache: false, baseUrl, index: baseUrl + indexPath });
 
 		fs.mount('/cow', await resolveMountConfig({ backend: CopyOnWrite, readable, writable: InMemory.create({}) }));
 

@@ -303,10 +303,6 @@ export class StoreFS<T extends Store = Store> extends FileSystem {
 	public readySync(): void {
 		if (this._initialized) return;
 
-		if (!this.attributes.has('no_async_preload')) {
-			this.checkRootSync();
-		}
-
 		this.checkRootSync();
 		this._populateSync();
 		this._initialized = true;
