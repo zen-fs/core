@@ -60,6 +60,7 @@ function errorMessage(error: unknown): string {
  * Every file's metadata is cached when the file system is ready, along with as much data as the `cache` option allows.
  * Data is evicted when the cache is full, least recently used first.
  * Reading data that is not cached throws `EAGAIN` and loads it in the background.
+ * Reading all of a file asynchronously also caches its data.
  * Disabling the cache makes synchronous methods throw `ENOTSUP`.
  * @category Internals
  */
@@ -325,7 +326,13 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 				const fn = async function __patched__(this: AsyncFS, ...args: unknown[]) {
 					if (this.queue.size && !isReplay()) await this.queue.settled();
 
+					const cache = key == 'read' && this._isInitialized ? this._cache : undefined;
+					const version = cache?.hasPath(args[0] as string) ? cache.version(args[0] as string) : undefined;
+
 					const result = await originalMethod(...args);
+
+					if (version !== undefined && !args[2])
+						cache!.fill(args[0] as string, (args[1] as Uint8Array).subarray(0, result as number), version);
 
 					if (reads.includes(key) || isInLoop(key)) return result;
 

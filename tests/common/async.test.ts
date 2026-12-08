@@ -194,6 +194,40 @@ suite('Async()', () => {
 		readSync(fs, '/a');
 	});
 
+	test('reading all of a file asynchronously caches it', async () => {
+		const fs = await create(undefined, async fs => {
+			await writeFile(fs, '/a', new Uint8Array(4).fill(1));
+			await writeFile(fs, '/b', new Uint8Array(4).fill(2));
+		});
+		readSync(fs, '/a');
+		fs[configureCache]!(4);
+
+		const data = new Uint8Array(8);
+		assert.equal(await fs.read('/b', data, 0, 8), 4);
+		data.fill(0);
+
+		assert.deepEqual(readSync(fs, '/b'), new Uint8Array(4).fill(2));
+		assert.throws(() => readSync(fs, '/a'), { code: 'EAGAIN' });
+	});
+
+	test('an asynchronous read is not cached if the file changes during it', async () => {
+		const fs = await create(undefined, async fs => {
+			await writeFile(fs, '/a', new Uint8Array(4).fill(1));
+			await writeFile(fs, '/b', new Uint8Array(4).fill(2));
+		});
+		readSync(fs, '/a');
+		fs[configureCache]!(4);
+
+		const read = fs.read('/b', new Uint8Array(4), 0, 4);
+		fs.writeSync('/b', new Uint8Array([9]), 0);
+		await read;
+
+		assert.throws(() => readSync(fs, '/b'), { code: 'EAGAIN' });
+		await fs.sync();
+		await setTimeout(0);
+		assert.deepEqual(readSync(fs, '/b'), new Uint8Array([9, 2, 2, 2]));
+	});
+
 	test('async writes do not keep every byte in the cache #322', async () => {
 		const fs = await create('1 MiB');
 

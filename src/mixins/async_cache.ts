@@ -97,6 +97,14 @@ export class AsyncCache extends LRU<CacheNode, Uint8Array> {
 		this.set(node, data);
 	}
 
+	/** Stores a copy of data read from the backend if it is all of a file's uncached data and the file has not changed since `version` */
+	public fill(path: string, data: Uint8Array, version: number): void {
+		const node = this.nodes.get(path);
+		if (node?.version !== version || node.children || this.has(node)) return;
+		if (data.byteLength != node.inode.size || data.byteLength > this.maxSize) return;
+		this.set(node, data.slice());
+	}
+
 	/**
 	 * Copies `[start, end)` of a file into `buffer`.
 	 * @returns The number of bytes read, or `undefined` if the data is not cached
