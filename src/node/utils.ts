@@ -20,7 +20,31 @@ function describe(value: unknown): string {
  * Formats a value the way Node's `ERR_INVALID_ARG_VALUE` does.
  */
 function inspect(value: unknown): string {
+	if (Object.is(value, -0)) return '-0';
 	return typeof value == 'string' ? `'${value}'` : String(value);
+}
+
+/**
+ * Groups the digits of an integer with `_`, e.g. `4_294_967_296`.
+ */
+function addNumericalSeparator(value: string): string {
+	let result = '';
+	let i = value.length;
+	const start = value[0] == '-' ? 1 : 0;
+	for (; i >= start + 4; i -= 3) result = `_${value.slice(i - 3, i)}${result}`;
+	return value.slice(0, i) + result;
+}
+
+/**
+ * Formats a value the way Node's `ERR_OUT_OF_RANGE` does.
+ * @param grouped Whether to group the digits of integers beyond +/-2^32 with `_`
+ */
+function inspectRange(value: unknown, grouped: boolean): string {
+	const group = (digits: string) => (grouped ? addNumericalSeparator(digits) : digits);
+	if (typeof value == 'number' && Number.isInteger(value) && Math.abs(value) > 2 ** 32) return group(String(value));
+	if (typeof value != 'bigint') return inspect(value);
+	const digits = String(value);
+	return (value > 2n ** 32n || value < -(2n ** 32n) ? group(digits) : digits) + 'n';
 }
 
 /**
@@ -61,9 +85,10 @@ export function invalidArgumentValue(name: string, value: unknown, reason: strin
 /**
  * Creates Node's `ERR_OUT_OF_RANGE`.
  * @param range What the value must be, e.g. `an integer`.
+ * @param grouped Whether to group the digits of integers beyond +/-2^32 with `_`, which Node's native validation does not
  */
-export function outOfRange(name: string, range: string, value: unknown): RangeError {
-	return Object.assign(new RangeError(`The value of "${name}" is out of range. It must be ${range}. Received ${String(value)}`), {
+export function outOfRange(name: string, range: string, value: unknown, grouped: boolean = true): RangeError {
+	return Object.assign(new RangeError(`The value of "${name}" is out of range. It must be ${range}. Received ${inspectRange(value, grouped)}`), {
 		code: 'ERR_OUT_OF_RANGE',
 	});
 }

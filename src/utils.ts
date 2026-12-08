@@ -36,13 +36,13 @@ export function normalizeMode(mode: unknown, def?: number): number {
 const fd_max = 0x7fffffff;
 
 /**
- * Checks that `fd` is in the range Node accepts for a file descriptor.
- * Note this throws a `RangeError` rather than an `Exception`, since that is what Node does.
+ * Checks that `fd` is an integer in the range Node accepts for a file descriptor, with the errors Node's native validation throws.
  * @internal
  */
-export function validateFD(fd: number): void {
-	if (Number.isInteger(fd) && fd >= 0 && fd <= fd_max) return;
-	throw outOfRange('fd', `>= 0 && <= ${fd_max}`, fd);
+export function validateFD(fd: unknown): asserts fd is number {
+	if (typeof fd != 'number') throw invalidArgumentType('fd', 'number', fd);
+	if (!Number.isInteger(fd)) throw outOfRange('fd', 'an integer', fd, false);
+	if (fd < 0 || fd > fd_max) throw outOfRange('fd', `>= 0 && <= ${fd_max}`, fd, false);
 }
 
 /**
