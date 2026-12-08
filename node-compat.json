@@ -3405,5 +3405,56 @@
 		"version": "3.0.0",
 		"commits": ["d6df8d73"],
 		"date": "2026-11-23"
+	},
+	"#65990": {
+		"status": "ignored",
+		"reason": "permission-model",
+		"date": "2026-12-07"
+	},
+	"#67112": {
+		"status": "ignored",
+		"reason": "permission-model",
+		"date": "2026-12-07"
+	},
+	"#66940": {
+		"status": "ignored",
+		"reason": "platform",
+		"note": "ZenFS reads non-regular files by their size and never blocks",
+		"date": "2026-12-07"
+	},
+	"#67340": {
+		"status": "resolved",
+		"version": "2.9.0",
+		"commits": ["b49b4d3a"],
+		"date": "2026-12-07"
+	},
+	"#67500": {
+		"status": "resolved",
+		"version": "<=2.9.0",
+		"date": "2026-12-07"
+	},
+	"#67669": {
+		"status": "resolved",
+		"version": "3.0.0",
+		"commits": ["5ec84ff9"],
+		"date": "2026-12-07"
+	},
+	"#67716": {
+		"status": "resolved",
+		"version": "3.0.0",
+		"commits": ["d6db5110"],
+		"date": "2026-12-07"
+	},
+	"#67498": {
+		"status": "resolved",
+		"version": "3.0.0",
+		"commits": ["a82891bd"],
+		"date": "2026-12-08"
+	},
+	"#67491": {
+		"status": "resolved",
+		"version": "3.0.0",
+		"commits": ["e6b8d352"],
+		"date": "2026-12-08"
 	}
 }
