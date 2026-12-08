@@ -206,11 +206,9 @@ export class CopyOnWriteFS extends FileSystem {
 		return Object.assign(pick(inode, _inode_fields), { attributes: inode.attributes, ino });
 	}
 
-	/**
-	 * @todo Consider trying to track information on the writable as well
-	 */
+	/** Reports the writable layer, like the upper directory of Linux's overlayfs */
 	public usage(): UsageInfo {
-		return this.readable.usage();
+		return this.writable.usage();
 	}
 
 	public async sync(): Promise<void> {
