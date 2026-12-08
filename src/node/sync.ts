@@ -80,7 +80,7 @@ export function statSync(this: V_Context, path: fs.PathLike, options?: fs.StatOp
 		if (options?.throwIfNoEntry === false && isNoEntry(e)) return;
 		throw e;
 	}
-	return options?.bigint ? new BigIntStats(stats) : new Stats(stats);
+	return options?.bigint ? BigIntStats.from(stats) : Stats.from(stats);
 }
 statSync satisfies typeof fs.statSync;
 
@@ -107,7 +107,7 @@ export function lstatSync(this: V_Context, path: fs.PathLike, options?: fs.StatO
 		if (options?.throwIfNoEntry === false && isNoEntry(e)) return;
 		throw e;
 	}
-	return options?.bigint ? new BigIntStats(stats) : new Stats(stats);
+	return options?.bigint ? BigIntStats.from(stats) : Stats.from(stats);
 }
 lstatSync satisfies typeof fs.lstatSync;
 
@@ -270,7 +270,7 @@ export function fstatSync(this: V_Context, fd: number, options?: { bigint?: bool
 export function fstatSync(this: V_Context, fd: number, options: { bigint: true }): BigIntStats;
 export function fstatSync(this: V_Context, fd: number, options?: fs.StatOptions): Stats | BigIntStats {
 	const stats = fromFD(this, fd).stat();
-	return options?.bigint ? new BigIntStats(stats) : new Stats(stats);
+	return options?.bigint ? BigIntStats.from(stats) : Stats.from(stats);
 }
 fstatSync satisfies typeof fs.fstatSync;
 

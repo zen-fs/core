@@ -5,9 +5,12 @@ import * as c from '../constants.js';
 import type { V_Context } from '../context.js';
 import type { InodeFields, StatsLike } from '../internal/inode.js';
 import { _inode_fields, hasAccess } from '../internal/inode.js';
-import { temporal } from './utils.js';
+import { illegalConstructor, temporal } from './utils.js';
 
 const _nsMultiplier = 1_000_000n;
+
+/** Passed to the constructor by `from`, so stats can't be constructed directly */
+const kConstruct = Symbol('Stats constructor');
 
 export interface StatsExtra<T extends number | bigint> {
 	/** ID of device containing file */
@@ -15,6 +18,9 @@ export interface StatsExtra<T extends number | bigint> {
 	/** Block size for file system I/O */
 	blksize: T;
 }
+
+/** The stats-like values stats are created from */
+export type StatsInit = Partial<StatsLike<number | bigint> & InodeFields & StatsExtra<number | bigint>>;
 
 /**
  * Provides information about a particular entry in the file system.
@@ -105,23 +111,10 @@ export abstract class StatsCommon<T extends number | bigint> implements Node.Sta
 	/** @internal Used by inodes */
 	public version?: number;
 
-	/** Creates a new stats instance from a stats-like object. Can be used to copy stats (note) */
-	public constructor({
-		atimeMs,
-		mtimeMs,
-		ctimeMs,
-		birthtimeMs,
-		uid,
-		gid,
-		size,
-		mode,
-		ino,
-		nlink,
-		rdev,
-		dev,
-		blksize,
-		...rest
-	}: Partial<StatsLike<number | bigint> & InodeFields & StatsExtra<number | bigint>> = {}) {
+	/** @internal */
+	protected constructor(token?: symbol, init: StatsInit = {}) {
+		if (token !== kConstruct) throw illegalConstructor();
+		const { atimeMs, mtimeMs, ctimeMs, birthtimeMs, uid, gid, size, mode, ino, nlink, rdev, dev, blksize, ...rest } = init;
 		const now = Date.now();
 		this.atimeMs = this._convert(atimeMs ?? now);
 		this.mtimeMs = this._convert(mtimeMs ?? now);
@@ -180,7 +173,7 @@ export abstract class StatsCommon<T extends number | bigint> implements Node.Sta
 	 * @internal
 	 */
 	public hasAccess(mode: number, context?: V_Context): boolean {
-		return hasAccess(context, this._isBigint ? new Stats(this) : (this as unknown as Stats), mode);
+		return hasAccess(context, this._isBigint ? Stats.from(this) : (this as unknown as Stats), mode);
 	}
 
 	public get atimeNs(): bigint {
@@ -240,6 +233,11 @@ export class Stats extends StatsCommon<number> implements Node.Stats, StatsLike 
 		return value instanceof StatsCommon;
 	}
 
+	/** Creates stats from a stats-like object, such as an inode or other stats */
+	public static from(init?: StatsInit): Stats {
+		return new Stats(kConstruct, init);
+	}
+
 	protected get _isBigint(): false {
 		return false;
 	}
@@ -250,6 +248,11 @@ Stats satisfies typeof Node.Stats;
  * Stats with bigint
  */
 export class BigIntStats extends StatsCommon<bigint> implements Node.BigIntStats, StatsLike {
+	/** Creates bigint stats from a stats-like object, such as an inode or other stats */
+	public static from(init?: StatsInit): BigIntStats {
+		return new BigIntStats(kConstruct, init);
+	}
+
 	protected get _isBigint(): true {
 		return true;
 	}

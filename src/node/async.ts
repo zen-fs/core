@@ -276,7 +276,7 @@ export function fstat(
 	new promises.FileHandle(this, fd)
 		.stat()
 		.then(
-			stats => (cb as Callback<[Stats | BigIntStats]>)(null, typeof options == 'object' && options?.bigint ? new BigIntStats(stats) : stats),
+			stats => (cb as Callback<[Stats | BigIntStats]>)(null, typeof options == 'object' && options?.bigint ? BigIntStats.from(stats) : stats),
 			cb,
 		);
 }

@@ -442,7 +442,7 @@ export class FileHandle implements promises.FileHandle {
 
 		if (checkAccess && !hasAccess(this.context, this.vfs.inode, constants.R_OK)) throw UV('EACCES', 'stat', this.vfs.path);
 
-		return opts?.bigint ? new BigIntStats(this.vfs.inode) : new Stats(this.vfs.inode);
+		return opts?.bigint ? BigIntStats.from(this.vfs.inode) : Stats.from(this.vfs.inode);
 	}
 
 	/**
@@ -797,7 +797,7 @@ export async function stat(this: V_Context, path: fs.PathLike, options?: fs.Stat
 		if (options?.throwIfNoEntry === false && isNoEntry(e)) return;
 		throw e;
 	}
-	return options?.bigint ? new BigIntStats(stats) : new Stats(stats);
+	return options?.bigint ? BigIntStats.from(stats) : Stats.from(stats);
 }
 stat satisfies typeof promises.stat;
 
@@ -811,7 +811,7 @@ export async function lstat(this: V_Context, path: fs.PathLike, options: fs.Stat
 export async function lstat(this: V_Context, path: fs.PathLike, options?: fs.StatOptions): Promise<Stats | BigIntStats>;
 export async function lstat(this: V_Context, path: fs.PathLike, options?: fs.StatOptions): Promise<Stats | BigIntStats> {
 	const stats = await raceSignal(() => _async.stat.call(this, path, true), options?.signal);
-	return options?.bigint ? new BigIntStats(stats) : new Stats(stats);
+	return options?.bigint ? BigIntStats.from(stats) : Stats.from(stats);
 }
 lstat satisfies typeof promises.lstat;
 

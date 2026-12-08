@@ -68,6 +68,13 @@ export function outOfRange(name: string, range: string, value: unknown): RangeEr
 	});
 }
 
+/**
+ * Creates Node's `ERR_ILLEGAL_CONSTRUCTOR`.
+ */
+export function illegalConstructor(): TypeError {
+	return Object.assign(new TypeError('Illegal constructor'), { code: 'ERR_ILLEGAL_CONSTRUCTOR' });
+}
+
 interface TypeNames {
 	string: string;
 	number: number;
