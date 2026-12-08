@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { withErrno } from 'kerium';
 import type { UUID } from 'node:crypto';
-import type { ConstMap } from 'utilium';
+import { parseBytes, type ConstMap } from 'utilium';
 import type { InodeLike } from './inode.js';
 import type { IoctlContext } from './ioctl.js';
 import { ioctl_default_ops_async, ioctl_default_ops_sync } from './ioctl.js';
@@ -149,6 +149,19 @@ export type CacheOption = boolean | string | number | null;
  * @category Backends and Configuration
  */
 export const configureCache: unique symbol = Symbol('configureCache');
+
+/**
+ * The size limit in bytes for a cache option, `Infinity` for no limit, or `false` if the cache is disabled.
+ * @internal
+ */
+export function cacheSize(option: CacheOption): number | false {
+	if (!option) return false;
+	if (option === true) return Infinity;
+	if (typeof option == 'number') return option;
+	const bytes = parseBytes(option);
+	if (bytes === null) throw withErrno('EINVAL', 'Invalid cache size: ' + option);
+	return Number(bytes);
+}
 
 /**
  * Provides a consistent and easy to use internal API.

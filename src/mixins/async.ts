@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { withErrno } from 'kerium';
 import type { Semaphore } from 'kerium/locks';
-import { crit, debug, err } from 'kerium/log';
+import { debug, err, warn } from 'kerium/log';
 import { AsyncQueue } from 'utilium/async-queue';
-import { InMemory, type InMemoryStore } from '../backends/memory.js';
-import { StoreFS } from '../backends/store/fs.js';
+import { S_IFDIR, S_IFREG } from '../constants.js';
 import type { CacheOption, CreationOptions, FileSystem, StreamOptions } from '../internal/filesystem.js';
-import { configureCache } from '../internal/filesystem.js';
+import { cacheSize, configureCache } from '../internal/filesystem.js';
 import { isDirectory, type InodeLike } from '../internal/inode.js';
-import type { IoctlContext } from '../internal/ioctl.js';
 import { join } from '../path.js';
+import { AsyncCache } from './async_cache.js';
 import { _asyncFSKeys, type _SyncFSKeys, type AsyncFSMethods, type Mixin } from './shared.js';
 
 /**
@@ -25,7 +24,7 @@ export type AsyncOperation = {
  * @category Internals
  */
 export interface AsyncMixin extends Pick<FileSystem, Exclude<_SyncFSKeys, 'existsSync'>> {
-	/** Restrict how many files can be copied across at once @internal @protected */
+	/** Restrict how many files are loaded into the cache at once @internal @protected */
 	_crossCopySemaphore?: Semaphore;
 
 	ready(): Promise<void>;
@@ -47,15 +46,18 @@ function isReplay(): boolean {
 	return /__patched__[^]*__replay__/.test(new Error().stack ?? '');
 }
 
+function errorMessage(error: unknown): string {
+	return Error.isError(error) ? error.message : String(error);
+}
+
 /**
  * Async() implements synchronous methods on an asynchronous file system
  *
- * An in-memory file system is used as a cache, which is configured with the `cache` option.
- * Disabling it makes synchronous methods throw `ENOTSUP`.
- *
- * Synchronous methods on an asynchronous FS are implemented by performing operations over the in-memory copy,
- * while asynchronously pipelining them to the backing store.
- * During loading, the contents of the async file system are preloaded into the synchronous store.
+ * Synchronous methods use a cache of the file system, and changes they make are sent to the backend in the background.
+ * Every file's metadata is cached when the file system is ready, along with as much data as the `cache` option allows.
+ * Data is evicted when the cache is full, least recently used first.
+ * Reading data that is not cached throws `EAGAIN` and loads it in the background.
+ * Disabling the cache makes synchronous methods throw `ENOTSUP`.
  * @category Internals
  */
 export function Async<const T extends abstract new (...args: any[]) => FileSystem>(FS: T): Mixin<T, AsyncMixin> {
@@ -63,7 +65,7 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 		/** Backend updates made by sync methods, whose first failure is thrown by the next `sync` */
 		private queue = new AsyncQueue();
 
-		/** The async methods before patching, which do not update the sync cache */
+		/** The async methods before patching, which do not update the cache */
 		private _unpatched = {} as AsyncFSMethods;
 
 		protected _async(thunk: () => Promise<unknown>) {
@@ -73,141 +75,159 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 		}
 
 		private _isInitialized: boolean = false;
-		/** Tracks how many updates to the sync. cache we skipped during initialization */
+		/** Tracks how many updates to the cache we skipped during initialization */
 		private _skippedCacheUpdates: number = 0;
 
-		/** The size limit of the cache, `true` for no limit, or `false` if it is disabled */
-		private _cacheOption: string | number | boolean = true;
+		/** The size limit of the cache in bytes, or `false` if it is disabled */
+		private _cacheSize: number | false = Infinity;
 
-		private _cache?: StoreFS<InMemoryStore>;
+		/** The cache used for synchronous operations, once it has been created by `ready` */
+		protected _cache?: AsyncCache;
 
-		private _createCache(): StoreFS<InMemoryStore> {
-			const maxSize = typeof this._cacheOption == 'boolean' ? undefined : this._cacheOption;
-			return InMemory.create({ label: 'cache:' + (this.label || this.name), maxSize });
-		}
+		/** Files whose data is being loaded into the cache */
+		private _loading = new Map<string, Promise<void>>();
 
-		/** The cache used for synchronous operations, if it is enabled */
-		protected get _sync(): StoreFS<InMemoryStore> | undefined {
-			if (this._cacheOption === false) return;
-			return (this._cache ??= this._createCache());
-		}
-
-		/** Replaces the cache, which is loaded by the next `ready` */
+		/** Changes the size of the cache, evicting data if it shrinks. Enabling a disabled cache loads it at the next `ready`. */
 		public [configureCache](option: CacheOption): void {
-			const normalized = option || false;
-			if (normalized === this._cacheOption) return;
-			this._cacheOption = normalized;
-			this._cache = normalized === false ? undefined : this._createCache();
-			this._isInitialized = false;
+			const size = cacheSize(option);
+			this._cacheSize = size;
+
+			if (size === false) {
+				this._cache = undefined;
+				this._isInitialized = false;
+			} else if (this._cache) this._cache.maxSize = size;
 		}
 
 		public constructor(...args: any[]) {
 			super(...args);
 			this.queue.addEventListener('error', event => {
 				const { error } = event as ErrorEvent;
-				const isError = Error.isError(error);
-				err('Async: deferred backend update failed: ' + (isError ? error.message : String(error)));
-				if (isError && error.stack) debug(error.stack);
+				err('Async: deferred backend update failed: ' + errorMessage(error));
+				if (Error.isError(error) && error.stack) debug(error.stack);
 			});
 			this._patchAsync();
 		}
 
 		public async ready(): Promise<void> {
 			await super.ready();
-			const cache = this._sync;
-			if (this._isInitialized || !cache) return;
+			if (this._isInitialized || this._cacheSize === false) return;
 			await this.queue.settled();
 
-			await cache.ready();
+			const cache = new AsyncCache(this._cacheSize);
+			await this._preload(cache, '/', { reserved: 0 });
+			this._cache = cache;
+			debug(`Skipped ${this._skippedCacheUpdates} updates to the cache during initialization`);
+			this._isInitialized = true;
+		}
 
-			// optimization: for 2 storeFS', we copy at a lower abstraction level.
-			if (this instanceof StoreFS) {
-				const sync = cache.transaction();
-				const async = this.transaction();
+		/**
+		 * Caches the metadata of `path` and everything in it, and the data of files while there is room.
+		 * @param space Bytes reserved for data being loaded, since files are loaded concurrently
+		 */
+		private async _preload(cache: AsyncCache, path: string, space: { reserved: number }): Promise<void> {
+			const stats = await this._unpatched.stat(path);
+			cache.add(path, stats);
 
-				const promises = [];
-				for (const key of await async.keys()) {
-					promises.push(async.get(key).then(data => sync.setSync(key, data!)));
-				}
-
-				await Promise.all(promises);
-				sync.commitSync();
-
-				this._isInitialized = true;
+			if (isDirectory(stats)) {
+				const names = await this._unpatched.readdir(path);
+				await Promise.all(names.map(name => this._preload(cache, join(path, name), space)));
 				return;
 			}
 
+			if (!stats.size || cache.totalSize + space.reserved + stats.size > cache.maxSize) return;
+			space.reserved += stats.size;
 			try {
-				await this.crossCopy('/');
-				debug(`Skipped ${this._skippedCacheUpdates} updates to the sync cache during initialization`);
-				this._isInitialized = true;
-			} catch (e: any) {
-				this._isInitialized = false;
-				throw crit(e);
+				using _ = (await this._crossCopySemaphore?.get()) || { [Symbol.dispose]() {} };
+				const version = cache.version(path);
+				const data = new Uint8Array(stats.size);
+				await this._unpatched.read(path, data, 0, stats.size);
+				cache.load(path, data, version);
+			} finally {
+				space.reserved -= stats.size;
 			}
 		}
 
-		protected checkSync(): asserts this is { _sync: StoreFS<InMemoryStore> } {
-			if (!this._sync) throw withErrno('ENOTSUP', 'The cache for synchronous operations is disabled for this file system');
-			if (!this._isInitialized) throw withErrno('EAGAIN', 'The cache for synchronous operations has not been loaded yet');
+		/** Loads a file's data into the cache in the background, after queued changes are written */
+		private _load(path: string): void {
+			if (this._loading.has(path)) return;
+
+			const load = async () => {
+				await this.queue.settled();
+				const cache = this._cache;
+				if (!cache?.hasPath(path)) return;
+				const version = cache.version(path);
+				const { size } = cache.stat(path);
+				const data = new Uint8Array(size);
+				await this._unpatched.read(path, data, 0, size);
+				cache.load(path, data, version);
+			};
+
+			const promise = load()
+				.catch((error: unknown) => void warn(`Async: failed to load ${path}: ${errorMessage(error)}`))
+				.finally(() => this._loading.delete(path));
+			this._loading.set(path, promise);
+		}
+
+		protected checkSync(): asserts this is { _cache: AsyncCache } {
+			if (this._cacheSize === false) throw withErrno('ENOTSUP', 'The cache for synchronous operations is disabled for this file system');
+			if (!this._isInitialized || !this._cache) throw withErrno('EAGAIN', 'The cache for synchronous operations has not been loaded yet');
 		}
 
 		public renameSync(oldPath: string, newPath: string): void {
 			this.checkSync();
-			this._sync.renameSync(oldPath, newPath);
+			this._cache.rename(oldPath, newPath);
 			this._async(() => this._unpatched.rename(oldPath, newPath));
 		}
 
 		public statSync(path: string): InodeLike {
 			this.checkSync();
-			return this._sync.statSync(path);
+			return this._cache.stat(path);
 		}
 
 		public touchSync(path: string, metadata: InodeLike): void {
 			this.checkSync();
-			this._sync.touchSync(path, metadata);
+			this._cache.touch(path, metadata);
 			this._async(() => this._unpatched.touch(path, metadata));
 		}
 
 		public createFileSync(path: string, options: CreationOptions): InodeLike {
 			this.checkSync();
-			const result = this._sync.createFileSync(path, options);
+			const inode = this._cache.create(path, options, S_IFREG);
 			this._async(() => this._unpatched.createFile(path, options));
-			return result;
+			return inode;
 		}
 
 		public unlinkSync(path: string): void {
 			this.checkSync();
-			this._sync.unlinkSync(path);
+			this._cache.remove(path, false);
 			this._async(() => this._unpatched.unlink(path));
 		}
 
 		public rmdirSync(path: string): void {
 			this.checkSync();
-			this._sync.rmdirSync(path);
+			this._cache.remove(path, true);
 			this._async(() => this._unpatched.rmdir(path));
 		}
 
 		public mkdirSync(path: string, options: CreationOptions): InodeLike {
 			this.checkSync();
-			const result = this._sync.mkdirSync(path, options);
+			const inode = this._cache.create(path, options, S_IFDIR);
 			this._async(() => this._unpatched.mkdir(path, options));
-			return result;
+			return inode;
 		}
 
 		public readdirSync(path: string): string[] {
 			this.checkSync();
-			return this._sync.readdirSync(path);
+			return this._cache.readdir(path);
 		}
 
 		public linkSync(srcpath: string, dstpath: string): void {
 			this.checkSync();
-			this._sync.linkSync(srcpath, dstpath);
+			this._cache.link(srcpath, dstpath);
 			this._async(() => this._unpatched.link(srcpath, dstpath));
 		}
 
 		public async sync(): Promise<void> {
-			this._sync?.syncSync();
 			await this.queue.settled();
 			this.queue.throwIfError();
 		}
@@ -215,86 +235,85 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 		/** Note this can only report failures of queued operations that have already finished */
 		public syncSync(): void {
 			this.checkSync();
-			this._sync.syncSync();
 			this.queue.throwIfError();
 		}
 
 		public existsSync(path: string): boolean {
 			this.checkSync();
-			return this._sync.existsSync(path);
+			return this._cache.hasPath(path);
 		}
 
-		public readSync(path: string, buffer: Uint8Array, offset: number, end: number): number {
+		/** Throws `EAGAIN` and loads the data in the background if it is not cached */
+		public readSync(path: string, buffer: Uint8Array, start: number, end: number): number {
 			this.checkSync();
-			return this._sync.readSync(path, buffer, offset, end);
+			const count = this._cache.read(path, buffer, start, end);
+			if (count !== undefined) return count;
+
+			if (this._cache.stat(path).size > this._cache.maxSize) throw withErrno('ENOTSUP', 'The file is larger than the cache');
+			this._load(path);
+			throw withErrno('EAGAIN', 'The data is not cached and is being loaded');
 		}
 
 		public writeSync(path: string, buffer: Uint8Array, offset: number): number {
 			this.checkSync();
-			const count = this._sync.writeSync(path, buffer, offset);
-			const written = buffer.subarray(0, count);
-			this._async(() => this._unpatched.write(path, written, offset));
-			return count;
-		}
-
-		public ioctlSync(context: IoctlContext, command: number, ...args: any[]) {
-			this.checkSync();
-			return this._sync.ioctlSync(context, command, ...args);
+			const data = buffer.slice();
+			this._cache.write(path, data, offset);
+			this._async(() => this._unpatched.write(path, data, offset));
+			return data.byteLength;
 		}
 
 		public streamWrite(path: string, options: StreamOptions): WritableStream {
-			this.checkSync();
-			const sync = this._sync.streamWrite(path, options).getWriter();
-			const async = super.streamWrite(path, options).getWriter();
+			const writer = super.streamWrite(path, options).getWriter();
+			let position = options.start ?? 0;
 
 			return new WritableStream({
-				async write(chunk, controller) {
-					await Promise.all([sync.write(chunk), async.write(chunk)]).catch(controller.error.bind(controller));
+				write: async (chunk: Uint8Array, controller) => {
+					try {
+						await writer.write(chunk);
+					} catch (error) {
+						controller.error(error);
+						return;
+					}
+					if (this._isInitialized) this._cache?.write(path, chunk, position);
+					position += chunk.byteLength;
 				},
-				async close() {
-					await Promise.all([sync.close(), async.close()]);
-				},
-				async abort(reason) {
-					await Promise.all([sync.abort(reason), async.abort(reason)]);
-				},
+				close: () => writer.close(),
+				abort: reason => writer.abort(reason),
 			});
 		}
 
 		/** @internal @protected */
 		_crossCopySemaphore?: Semaphore;
 
-		/** @internal */
-		protected async crossCopy(path: string): Promise<void> {
-			const cache = this._sync;
-			if (!cache) return;
-			const stats = await this.stat(path);
-			if (!isDirectory(stats)) {
-				using _ = (await this._crossCopySemaphore?.get()) || { [Symbol.dispose]() {} };
-				cache.createFileSync(path, stats);
-				const buffer = new Uint8Array(stats.size);
-				await this.read(path, buffer, 0, stats.size);
-				cache.writeSync(path, buffer, 0);
-				cache.touchSync(path, stats);
-				return;
+		/** Applies a change made by an async method to the cache */
+		private _apply(key: (typeof _asyncFSKeys)[number], args: any[], result: unknown): void {
+			const cache = this._cache!;
+			switch (key) {
+				case 'rename':
+					return cache.rename(args[0], args[1]);
+				case 'touch':
+					return cache.touch(args[0], args[1]);
+				case 'createFile':
+				case 'mkdir':
+					return cache.add(args[0], result as InodeLike);
+				case 'unlink':
+					return cache.remove(args[0], false);
+				case 'rmdir':
+					return cache.remove(args[0], true);
+				case 'link':
+					return cache.link(args[0], args[1]);
+				case 'write':
+					return cache.write(args[0], (args[1] as Uint8Array).subarray(0, result as number), args[2]);
 			}
-			if (path !== '/') {
-				cache.mkdirSync(path, stats);
-				cache.touchSync(path, stats);
-			}
-			const promises = [];
-			for (const file of await this.readdir(path)) {
-				promises.push(this.crossCopy(join(path, file)));
-			}
-			await Promise.all(promises);
 		}
 
 		/**
 		 * @internal
 		 * Patch all async methods to wait for queued operations,
-		 * and methods that change the file system to also call their synchronous counterparts unless called from themselves (either sync or async)
+		 * and methods that change the file system to also update the cache unless called from themselves (either sync or async)
 		 */
 		private _patchAsync(): void {
-			const reads = ['read', 'readdir', 'stat', 'exists'];
+			const reads = ['read', 'readdir', 'stat', 'exists', 'sync', 'ioctl'];
 
 			for (const key of _asyncFSKeys) {
 				// TS does not narrow the union based on the key
@@ -307,14 +326,13 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 
 					if (reads.includes(key) || isInLoop(key)) return result;
 
-					if (!this._isInitialized) {
+					if (!this._isInitialized || !this._cache) {
 						this._skippedCacheUpdates++;
 						return result;
 					}
 
 					try {
-						// @ts-expect-error 2556 - The type of `args` is not narrowed
-						this._sync?.[`${key}Sync`]?.(...args);
+						this._apply(key, args, result);
 					} catch (e: any) {
 						if (isInLoop(key, e)) return result;
 						e.message += ' (Out of sync!)';
