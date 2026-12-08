@@ -451,11 +451,23 @@ export function rmdir(this: V_Context, path: fs.PathLike, options?: fs.RmDirOpti
 rmdir satisfies Omit<typeof fs.rmdir, '__promisify__'>;
 
 /**
- * Asynchronous `mkdir`.
- * @param mode defaults to `0777`
+ * Asynchronous `mkdir`. The mode defaults to `0777`.
  */
-export function mkdir(this: V_Context, path: fs.PathLike, mode?: fs.Mode, cb: Callback = nop): void {
-	promises.mkdir.call(this, path, mode).then(() => cb(null), cb);
+export function mkdir(this: V_Context, path: fs.PathLike, cb?: Callback<[string?]>): void;
+export function mkdir(
+	this: V_Context,
+	path: fs.PathLike,
+	options: fs.Mode | fs.MakeDirectoryOptions | null | undefined,
+	cb?: Callback<[string?]>,
+): void;
+export function mkdir(
+	this: V_Context,
+	path: fs.PathLike,
+	options?: fs.Mode | fs.MakeDirectoryOptions | null | Callback<[string?]>,
+	cb: Callback<[string?]> = nop,
+): void {
+	if (typeof options == 'function') [cb, options] = [options, undefined];
+	promises.mkdir.call(this, path, options).then(first => cb(null, first), cb);
 }
 mkdir satisfies Omit<typeof fs.mkdir, '__promisify__'>;
 
