@@ -264,6 +264,7 @@ export const flags: Partial<Record<TestFlag, TestFlagState>> = {
 	xattr: false,
 	'promises.exists': false,
 	root: isRoot || 'skip',
+	node27: parseInt(process.versions.node) >= 27,
 };
 
 copySync(data, fs);
