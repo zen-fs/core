@@ -1164,22 +1164,22 @@ realpath satisfies typeof promises.realpath;
 export function watch(
 	this: V_Context,
 	filename: fs.PathLike,
-	options?: fs.WatchOptions | BufferEncoding,
+	options?: promises.WatchOptionsWithStringEncoding | BufferEncoding,
 ): AsyncIteratorObject<promises.FileChangeInfo<string>, undefined>;
 export function watch(
 	this: V_Context,
 	filename: fs.PathLike,
-	options: fs.WatchOptions | fs.BufferEncodingOption,
+	options: promises.WatchOptionsWithBufferEncoding | 'buffer',
 ): AsyncIteratorObject<promises.FileChangeInfo<NonSharedBuffer>, undefined>;
 export function watch(
 	this: V_Context,
 	filename: fs.PathLike,
-	options?: fs.WatchOptions | string,
-): AsyncIteratorObject<promises.FileChangeInfo<string>, undefined> | AsyncIteratorObject<promises.FileChangeInfo<NonSharedBuffer>, undefined>;
+	options?: promises.WatchOptions | BufferEncoding | 'buffer',
+): AsyncIteratorObject<promises.FileChangeInfo<string | NonSharedBuffer>, undefined>;
 export function watch<T extends string | Buffer>(
 	this: V_Context,
 	filename: fs.PathLike,
-	options: fs.WatchOptions | string = {},
+	options: promises.WatchOptions | string = {},
 ): AsyncIteratorObject<promises.FileChangeInfo<T>, undefined> {
 	const opts = typeof options !== 'string' ? options : ({ encoding: options as BufferEncoding | 'buffer' } satisfies fs.WatchOptions);
 
