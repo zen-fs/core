@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { UV, withErrno } from 'kerium';
-import { memoize } from 'utilium';
 import * as c from '../constants.js';
 import type { V_Context } from '../context.js';
 import { contextOf } from '../internal/contexts.js';
@@ -41,12 +40,10 @@ export class Handle {
 	/**
 	 * The inode for the file. This is shared between all handles for the file via the vnode.
 	 */
-	@memoize
 	public get inode(): InodeLike {
 		return this.vnode.inode;
 	}
 
-	@memoize
 	public get fs(): FileSystem {
 		return this.vnode.fs;
 	}
