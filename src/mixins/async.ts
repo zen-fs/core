@@ -25,7 +25,7 @@ export type AsyncOperation = {
  */
 export interface AsyncMixin extends Pick<FileSystem, Exclude<_SyncFSKeys, 'existsSync'>> {
 	/** Restrict how many files are loaded into the cache at once @internal @protected */
-	_crossCopySemaphore?: Semaphore;
+	_cacheSemaphore?: Semaphore;
 
 	/** Used for synchronous operations. @internal @protected */
 	_cache?: AsyncCache;
@@ -141,7 +141,7 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 			if (!stats.size || cache.totalSize + space.reserved + stats.size > cache.maxSize) return;
 			space.reserved += stats.size;
 			try {
-				using _ = (await this._crossCopySemaphore?.get()) || { [Symbol.dispose]() {} };
+				using _ = (await this._cacheSemaphore?.get()) || { [Symbol.dispose]() {} };
 				const version = cache.version(path);
 				const data = new Uint8Array(stats.size);
 				await this._unpatched.read(path, data, 0, stats.size);
@@ -287,7 +287,7 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 		}
 
 		/** @internal @protected */
-		_crossCopySemaphore?: Semaphore;
+		_cacheSemaphore?: Semaphore;
 
 		/** Applies a change made by an async method to the cache */
 		private _apply(key: (typeof _asyncFSKeys)[number], args: any[], result: unknown): void {
