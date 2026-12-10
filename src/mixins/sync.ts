@@ -23,7 +23,7 @@ export function Sync<T extends abstract new (...args: any[]) => FileSystem>(FS: 
 			return this.statSync(path);
 		}
 
-		public async touch(path: string, metadata: InodeLike): Promise<void> {
+		public async touch(path: string, metadata: Partial<InodeLike>): Promise<void> {
 			return this.touchSync(path, metadata);
 		}
 

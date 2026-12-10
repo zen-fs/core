@@ -290,12 +290,12 @@ export class CopyOnWriteFS extends FileSystem {
 		}
 	}
 
-	public async touch(path: string, metadata: InodeLike): Promise<void> {
+	public async touch(path: string, metadata: Partial<InodeLike>): Promise<void> {
 		await this.copyForWrite(path, metadata.size);
 		await this.writable.touch(path, metadata);
 	}
 
-	public touchSync(path: string, metadata: InodeLike): void {
+	public touchSync(path: string, metadata: Partial<InodeLike>): void {
 		this.copyForWriteSync(path, metadata.size);
 		this.writable.touchSync(path, metadata);
 	}
