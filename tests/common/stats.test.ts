@@ -31,4 +31,11 @@ suite('Stats', () => {
 		assert.equal(stats.mtimeNs, 1_000_250_000n);
 		assert.equal(BigIntStats.from(stats).mtimeNs, 1_000_000_000n);
 	});
+
+	test('statfs reports whole blocks', () => {
+		fs.writeFileSync('/statfs.txt', 'data');
+		const stats = fs.statfsSync('/');
+		assert(Number.isInteger(stats.blocks) && Number.isInteger(stats.bfree) && Number.isInteger(stats.bavail));
+		assert.equal(fs.statfsSync('/', { bigint: true }).bfree, BigInt(stats.bfree));
+	});
 });

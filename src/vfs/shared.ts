@@ -202,9 +202,9 @@ export function _statfs<const T extends boolean>(fs: FileSystem, bigint?: T): T 
 		frsize: type(bs),
 		ffree: type(md.freeNodes || size_max),
 		files: type(md.totalNodes || size_max),
-		bavail: type(md.freeSpace / bs),
-		bfree: type(md.freeSpace / bs),
-		blocks: type(md.totalSpace / bs),
+		bavail: type(Math.floor(md.freeSpace / bs)),
+		bfree: type(Math.floor(md.freeSpace / bs)),
+		blocks: type(Math.floor(md.totalSpace / bs)),
 	} as T extends true ? fs.BigIntStatsFs : fs.StatsFs;
 }
 
