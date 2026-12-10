@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { withErrno, type Exception } from 'kerium';
 import type * as fs from 'node:fs';
-import type { Worker as NodeWorker } from 'node:worker_threads';
 import type { OptionalTuple } from 'utilium';
 import { contextOf, type V_Context } from './internal/contexts.js';
 import { invalidArgumentType, outOfRange } from './node/utils.js';
@@ -131,11 +130,4 @@ export function normalizeOptions(
 		flag: typeof options?.flag == 'string' ? options.flag : flag,
 		mode: normalizeMode('mode' in options ? options?.mode : null, mode),
 	};
-}
-
-export async function waitOnline(worker: NodeWorker): Promise<void> {
-	const online = Promise.withResolvers<void>();
-	setTimeout(() => online.reject(withErrno('ETIMEDOUT')), 500);
-	worker.on('online', online.resolve);
-	await online.promise;
 }

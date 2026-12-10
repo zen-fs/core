@@ -1,19 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import type { InMemoryStore, StoreFS } from '@zenfs/core';
-import {
-	InMemory,
-	Port,
-	PortFS,
-	RPC,
-	attachFS,
-	configure,
-	configureSingle,
-	fs,
-	resolveMountConfig,
-	resolveRemoteMount,
-	waitOnline,
-} from '@zenfs/core';
+import { InMemory, Port, PortFS, RPC, attachFS, configure, configureSingle, fs, resolveMountConfig, resolveRemoteMount } from '@zenfs/core';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { after, mock, suite, test } from 'node:test';
 import { MessageChannel, Worker } from 'node:worker_threads';
 import { setupLogs } from '@zenfs/devel/tests/logs';
@@ -50,7 +39,7 @@ await suite('Timeout', () => {
 // Test configuration
 
 const configPort = new Worker(import.meta.dirname + '/config.worker.js');
-await waitOnline(configPort);
+await once(configPort, 'online');
 
 suite('Remote FS with resolveRemoteMount', () => {
 	const content = 'FS is in a port';
