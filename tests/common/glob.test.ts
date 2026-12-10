@@ -147,7 +147,7 @@ suite('globSync', () => {
 	});
 });
 
-await suite('promises.glob', () => {
+suite('promises.glob', () => {
 	test('wildcard in root', async () => {
 		const results = await Array.fromAsync(fs.promises.glob('/glob/*'));
 		assert(results.includes('glob/a.txt'));
