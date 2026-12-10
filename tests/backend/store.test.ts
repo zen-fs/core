@@ -209,6 +209,24 @@ suite('StoreFS', () => {
 		assert.deepEqual(store.get(100n), original);
 	});
 
+	test('asynchronous methods work when the store can only be read asynchronously', async () => {
+		class AsyncOnlyStore extends InMemoryStore {
+			public get(): never {
+				throw withErrno('EAGAIN');
+			}
+
+			public getAsync(id: bigint, offset?: number, end?: number): Promise<Uint8Array | undefined> {
+				return Promise.resolve(super.get(id, offset, end));
+			}
+		}
+
+		const asyncFS = new StoreFS(new AsyncOnlyStore(0x100000, 'async-only'));
+		await asyncFS.ready();
+		await asyncFS.createFile('/file', { mode: 0o644, uid: 0, gid: 0 });
+		await asyncFS.touch('/file', { mtimeMs: 1000 });
+		assert.equal((await asyncFS.stat('/file')).mtimeMs, 1000);
+	});
+
 	test('renaming over a hard link keeps the other links', async () => {
 		const options = { mode: 0o644, uid: 0, gid: 0 };
 		await fs.createFile('/linked', options);

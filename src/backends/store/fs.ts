@@ -574,7 +574,7 @@ export class StoreFS<T extends Store = Store> extends FileSystem {
 
 		if (inode.update(metadata)) {
 			this._add(inode.ino, path);
-			tx.setSync(inode.ino, inode);
+			await tx.set(inode.ino, inode);
 		}
 
 		await tx.commit();
