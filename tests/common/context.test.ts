@@ -147,6 +147,16 @@ suite('Context', () => {
 		assert.equal(user.bind({}).credentials.uid, 333);
 	});
 
+	test('only an effective uid of 0 can chroot', () => {
+		fs.mkdirSync('/chroot/inner', { recursive: true });
+		const rootGroup = bindContext({ root: '/chroot', credentials: { uid: 1000, gid: 0 } });
+		assert.throws(() => fs.chroot.call(rootGroup, '/inner'), { code: 'EPERM' });
+
+		const root = bindContext({ root: '/chroot' });
+		fs.chroot.call(root, '/inner');
+		assert.equal(root.root, '/chroot/inner');
+	});
+
 	test('umask is inherited by children', () => {
 		const parent = bindContext({ umask: 0o027 });
 		assert.equal(parent.bind({}).umask, 0o027);

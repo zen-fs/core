@@ -11,7 +11,6 @@ import { alert, crit, debug, err, info, notice, warn } from 'kerium/log';
 import { InMemory } from '../backends/memory.js';
 import { size_max } from '../constants.js';
 import { contextOf } from '../internal/contexts.js';
-import { credentialsAllowRoot } from '../internal/credentials.js';
 import { withExceptionContext } from '../internal/error.js';
 import { join, resolve, type AbsolutePath } from '../path.js';
 import { normalizePath } from '../utils.js';
@@ -214,7 +213,7 @@ export function _statfs<const T extends boolean>(fs: FileSystem, bigint?: T): T 
  */
 export function chroot(this: V_Context, path: string) {
 	const $ = contextOf(this);
-	if (!credentialsAllowRoot($.credentials)) throw withErrno('EPERM', 'Can not chroot() as non-root user');
+	if ($.credentials.euid !== 0) throw withErrno('EPERM', 'Can not chroot() as non-root user');
 
 	$.root ??= '/';
 
