@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { withErrno } from 'kerium';
-import type { FileSystem } from '../internal/filesystem.js';
+import type { CreationOptions, FileSystem } from '../internal/filesystem.js';
 import type { InodeLike } from '../internal/inode.js';
 import type { Mixin } from './shared.js';
 
@@ -10,18 +10,18 @@ import type { Mixin } from './shared.js';
 export interface ReadonlyMixin {
 	rename(oldPath: string, newPath: string): Promise<never>;
 	renameSync(oldPath: string, newPath: string): never;
-	createFile(path: string, flag: string, mode: number): Promise<never>;
-	createFileSync(path: string, flag: string, mode: number): never;
+	createFile(path: string, options: CreationOptions): Promise<never>;
+	createFileSync(path: string, options: CreationOptions): never;
 	unlink(path: string): Promise<never>;
 	unlinkSync(path: string): never;
 	rmdir(path: string): Promise<never>;
 	rmdirSync(path: string): never;
-	mkdir(path: string, mode: number): Promise<never>;
-	mkdirSync(path: string, mode: number): never;
-	link(srcpath: string, dstpath: string): Promise<never>;
-	linkSync(srcpath: string, dstpath: string): never;
-	touch(path: string, metadata: Readonly<InodeLike>): Promise<never>;
-	touchSync(path: string, metadata: Readonly<InodeLike>): never;
+	mkdir(path: string, options: CreationOptions): Promise<never>;
+	mkdirSync(path: string, options: CreationOptions): never;
+	link(target: string, link: string): Promise<never>;
+	linkSync(target: string, link: string): never;
+	touch(path: string, metadata: Partial<InodeLike>): Promise<never>;
+	touchSync(path: string, metadata: Partial<InodeLike>): never;
 	sync(): Promise<void>;
 	syncSync(): void;
 	write(path: string, buffer: Uint8Array, offset: number): Promise<never>;
