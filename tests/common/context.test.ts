@@ -141,6 +141,22 @@ suite('Context', () => {
 		assert.equal(parent.bind({ umask: 0o077 }).umask, 0o077);
 	});
 
+	test('the default umask gives the same modes as Node', async () => {
+		fs.mkdirSync('/defaults');
+		const defaults = bindContext({ root: '/defaults' });
+		assert.equal(defaults.umask, 0o022);
+
+		defaults.fs.writeFileSync('/file', '');
+		assert.equal(defaults.fs.statSync('/file').mode & 0o7777, 0o644);
+
+		defaults.fs.mkdirSync('/dir');
+		assert.equal(defaults.fs.statSync('/dir').mode & 0o7777, 0o755);
+
+		const stream = defaults.fs.createWriteStream('/stream');
+		await new Promise<void>((resolve, reject) => stream.end('data', (error?: Error | null) => (error ? reject(error) : resolve())));
+		assert.equal(defaults.fs.statSync('/stream').mode & 0o7777, 0o644);
+	});
+
 	test('umask applies to created files and directories', async () => {
 		fs.mkdirSync('/masked');
 		const masked = bindContext({ root: '/masked', umask: 0o027 });

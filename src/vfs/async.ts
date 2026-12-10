@@ -162,7 +162,7 @@ async function resolveWalk($: V_Context, walk: Walk, real: string, stats: InodeL
  */
 export async function open($: V_Context, path: PathLike, opt: OpenOptions): Promise<Handle> {
 	path = normalizePath.call($, path);
-	const mode = normalizeMode(opt.mode, 0o644),
+	const mode = normalizeMode(opt.mode, 0o666),
 		flag = flags.parse(opt.flag);
 
 	const $ex = { syscall: 'open', path };

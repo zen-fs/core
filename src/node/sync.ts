@@ -138,7 +138,7 @@ unlinkSync satisfies typeof fs.unlinkSync;
  * @param flag {@link https://nodejs.org/api/fs.html#file-system-flags}
  */
 export function openSync(this: V_Context, path: fs.PathLike, flag?: fs.OpenMode | null, mode?: fs.Mode | null): number {
-	return toFD(_sync.open(this, path, { flag: flag ?? 'r', mode: parseFileMode(mode, 'mode', 0o644) }));
+	return toFD(_sync.open(this, path, { flag: flag ?? 'r', mode: parseFileMode(mode, 'mode', 0o666) }));
 }
 openSync satisfies typeof fs.openSync;
 
@@ -179,12 +179,12 @@ export function readFileSync(
 	path: fs.PathOrFileDescriptor,
 	_options: (fs.ReadFileSyncOptions & { buffer?: ArrayBufferView | ((size: number) => ArrayBufferView) }) | BufferEncoding | null = {},
 ): FileContents {
-	const options = normalizeOptions(_options, null, 'r', 0o644);
+	const options = normalizeOptions(_options, null, 'r', 0o666);
 	const flag = flags.parse(options.flag);
 	if (flag & constants.O_WRONLY) throw UV('EBADF', 'read', path.toString());
 
 	using opened =
-		typeof path == 'number' ? undefined : _sync.open(this, path.toString(), { flag: options.flag, mode: 0o644, preserveSymlinks: false });
+		typeof path == 'number' ? undefined : _sync.open(this, path.toString(), { flag: options.flag, mode: 0o666, preserveSymlinks: false });
 	const file = opened ?? fromFD(this, path as number);
 	const { size } = file.stat();
 
@@ -218,8 +218,8 @@ export function writeFileSync(
 	data: FileContents,
 	_options: fs.WriteFileOptions | BufferEncoding = {},
 ): void {
-	const options = normalizeOptions(_options, 'utf8', 'w+', 0o644);
-	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o644);
+	const options = normalizeOptions(_options, 'utf8', 'w+', 0o666);
+	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o666);
 	const flag = flags.parse(options.flag);
 	if (!(flag & constants.O_WRONLY || flag & constants.O_RDWR)) {
 		throw new Exception(Errno.EINVAL, 'Flag passed to writeFile must allow for writing');
@@ -244,8 +244,8 @@ writeFileSync satisfies typeof fs.writeFileSync;
  * @option flag Defaults to `'a+'`.
  */
 export function appendFileSync(this: V_Context, filename: fs.PathOrFileDescriptor, data: FileContents, _options: fs.WriteFileOptions = {}): void {
-	const options = normalizeOptions(_options, 'utf8', 'a+', 0o644);
-	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o644);
+	const options = normalizeOptions(_options, 'utf8', 'a+', 0o666);
+	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o666);
 	const flag = flags.parse(options.flag);
 	if (!(flag & constants.O_APPEND)) {
 		throw new Exception(Errno.EINVAL, 'Flag passed to appendFile must allow for appending');

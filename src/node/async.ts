@@ -145,7 +145,7 @@ export function open(
 ): void {
 	if (typeof flag == 'function') [cb, flag] = [flag, undefined];
 	if (typeof cbMode == 'function') [cb, cbMode] = [cbMode, undefined];
-	promises.open.call(this, path, flag, parseFileMode(cbMode, 'mode', 0o644)).then(handle => cb(null, handle.fd), cb);
+	promises.open.call(this, path, flag, parseFileMode(cbMode, 'mode', 0o666)).then(handle => cb(null, handle.fd), cb);
 }
 open satisfies Omit<typeof fs.open, '__promisify__'>;
 
@@ -213,7 +213,7 @@ export function writeFile(
 	cb: Callback = nop,
 ): void {
 	cb = typeof cbEncOpts === 'function' ? cbEncOpts : cb;
-	parseFileMode(typeof cbEncOpts == 'object' ? cbEncOpts?.mode : undefined, 'mode', 0o644);
+	parseFileMode(typeof cbEncOpts == 'object' ? cbEncOpts?.mode : undefined, 'mode', 0o666);
 	promises.writeFile
 		.call(
 			this,
@@ -251,7 +251,7 @@ export function appendFile(
 ): void {
 	const optionsOrEncoding = typeof cbEncOpts != 'function' ? cbEncOpts : undefined;
 	cb = typeof cbEncOpts === 'function' ? cbEncOpts : cb;
-	parseFileMode(typeof cbEncOpts == 'object' ? cbEncOpts?.mode : undefined, 'mode', 0o644);
+	parseFileMode(typeof cbEncOpts == 'object' ? cbEncOpts?.mode : undefined, 'mode', 0o666);
 	promises.appendFile
 		.call(this, typeof filename == 'number' ? new promises.FileHandle(this, filename) : filename, data, optionsOrEncoding)
 		.then(() => cb(null), cb);

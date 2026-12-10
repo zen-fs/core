@@ -108,7 +108,7 @@ export const defaultContext: FSContext = {
 	root: '/',
 	pwd: '/',
 	credentials: createCredentials({ uid: 0, gid: 0 }),
-	umask: 0,
+	umask: 0o022,
 	descriptors: new Map(),
 	parent: null,
 	children: [],

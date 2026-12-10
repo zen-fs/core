@@ -288,7 +288,7 @@ export class FileHandle implements promises.FileHandle {
 		_options: (fs.ObjectEncodingOptions & promises.FlagAndOpenMode & Abortable) | BufferEncoding = {},
 	): Promise<void> {
 		if (!isIterableData(data)) validateData(data);
-		const options = normalizeOptions(_options, 'utf8', 'a', 0o644);
+		const options = normalizeOptions(_options, 'utf8', 'a', 0o666);
 		const flag = flags.parse(options.flag);
 		if (!(flag & constants.O_APPEND)) throw UV('EBADF', 'write', this.vfs.path);
 
@@ -492,7 +492,7 @@ export class FileHandle implements promises.FileHandle {
 	 */
 	public async writeFile(data: WriteFileData | Stream, _options: fs.WriteFileOptions = {}): Promise<void> {
 		if (!isIterableData(data)) validateData(data);
-		const options = normalizeOptions(_options, 'utf8', 'w', 0o644);
+		const options = normalizeOptions(_options, 'utf8', 'w', 0o666);
 		const flag = flags.parse(options.flag);
 		if (!(flag & constants.O_WRONLY || flag & constants.O_RDWR)) throw UV('EBADF', 'writeFile', this.vfs.path);
 		await this._writeData(data, options.encoding!, typeof _options == 'object' ? _options?.signal : undefined);
@@ -846,7 +846,7 @@ unlink satisfies typeof promises.unlink;
  * @param mode Mode to use to open the file. Can be ignored if the filesystem doesn't support permissions.
  */
 export async function open(this: V_Context, path: fs.PathLike, flag?: fs.OpenMode | null, mode?: fs.Mode | null): Promise<FileHandle> {
-	const handle = await _async.open(this, path, { flag: flag ?? 'r', mode: parseFileMode(mode, 'mode', 0o644) });
+	const handle = await _async.open(this, path, { flag: flag ?? 'r', mode: parseFileMode(mode, 'mode', 0o666) });
 	return new FileHandle(this, toFD(handle));
 }
 open satisfies typeof promises.open;
@@ -904,11 +904,11 @@ export async function writeFile(
 	data: FileContents | Stream | Iterable<string | ArrayBufferView> | AsyncIterable<string | ArrayBufferView>,
 	_options?: (fs.ObjectEncodingOptions & Abortable & { mode?: fs.Mode; flag?: fs.OpenMode; flush?: boolean }) | BufferEncoding | null,
 ): Promise<void> {
-	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o644);
+	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o666);
 	if (!isIterableData(data)) validateData(data);
 	const signal = typeof _options == 'object' ? _options?.signal : undefined;
 	checkAborted(signal);
-	const options = normalizeOptions(_options, 'utf8', 'w+', 0o644);
+	const options = normalizeOptions(_options, 'utf8', 'w+', 0o666);
 	await using opened = path instanceof FileHandle ? undefined : await open.call(this, (path as fs.PathLike).toString(), options.flag, mode);
 	const handle = opened ?? (path as FileHandle);
 	await handle.writeFile(data, { ...options, signal });
@@ -927,8 +927,8 @@ export async function appendFile(
 	data: FileContents | Iterable<string | ArrayBufferView> | AsyncIterable<string | ArrayBufferView>,
 	_options?: BufferEncoding | (fs.EncodingOption & { mode?: fs.Mode; flag?: fs.OpenMode }) | null,
 ): Promise<void> {
-	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o644);
-	const options = normalizeOptions(_options, 'utf8', 'a', 0o644);
+	const mode = parseFileMode(typeof _options == 'object' ? _options?.mode : undefined, 'mode', 0o666);
+	const options = normalizeOptions(_options, 'utf8', 'a', 0o666);
 	const flag = flags.parse(options.flag);
 	const $ex = { syscall: 'write', path: path instanceof FileHandle ? path['vfs'].path : path.toString() };
 

@@ -168,7 +168,7 @@ function resolveWalk($: V_Context, walk: Walk, real: string, stats: InodeLike, p
  */
 export function open($: V_Context, path: PathLike, opt: OpenOptions): Handle {
 	path = normalizePath.call($, path);
-	const mode = normalizeMode(opt.mode, 0o644),
+	const mode = normalizeMode(opt.mode, 0o666),
 		flag = flags.parse(opt.flag);
 
 	path = resolve($, path, opt.preserveSymlinks).fullPath;
