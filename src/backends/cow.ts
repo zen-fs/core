@@ -169,8 +169,8 @@ export class CopyOnWriteFS extends FileSystem {
 	 * They can not be used as-is, since the VFS uses `ino` to tell files apart.
 	 * This also keeps a file's inode number stable when it is copied up to the writable layer.
 	 */
-	protected inos: Map<string, number> = new Map();
-	private _nextIno: number = 1;
+	protected inos: Map<string, bigint> = new Map();
+	private _nextIno: bigint = 1n;
 
 	/** Moves the public inode numbers for a rename, including a directory's descendants */
 	protected renameInos(oldPath: string, newPath: string): void {

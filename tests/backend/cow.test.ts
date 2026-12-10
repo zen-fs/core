@@ -30,4 +30,16 @@ suite('CopyOnWrite', () => {
 		assert.equal(data.byteLength, 4);
 		assert.equal(data.buffer.byteLength, 4);
 	});
+
+	test('inode numbers are bigints', () => {
+		const readable = new StoreFS(new InMemoryStore(undefined, 'ro'));
+		readable.readySync();
+		readable.createFileSync('/file', options);
+
+		const fs = new CopyOnWriteFS(readable, new StoreFS(new InMemoryStore(undefined, 'rw')));
+		fs.readySync();
+
+		assert.equal(typeof fs.statSync('/file').ino, 'bigint');
+		assert.equal(typeof fs.createFileSync('/new', options).ino, 'bigint');
+	});
 });
