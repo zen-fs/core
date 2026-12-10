@@ -85,20 +85,21 @@ export function fromNode<T extends NodeMessagePort>(port: T): Port<T> {
  * @experimental
  */
 export function fromWebSocket<T extends WebSocket>(ws: T): Port<T> {
+	const _handlers = new Map<(message: any) => any, (event: MessageEvent) => void>();
+
 	return {
 		channel: ws,
 		send(message) {
 			ws.send(encodeMessage(message));
 		},
 		addHandler(handler) {
-			ws.addEventListener('message', event => {
-				handler(decodeMessage<any>(event.data));
-			});
+			const _handler = (event: MessageEvent) => handler(decodeMessage<any>(event.data));
+			_handlers.set(handler, _handler);
+			ws.addEventListener('message', _handler);
 		},
 		removeHandler(handler) {
-			ws.removeEventListener('message', event => {
-				handler(decodeMessage<any>(event.data));
-			});
+			ws.removeEventListener('message', _handlers.get(handler)!);
+			_handlers.delete(handler);
 		},
 	};
 }
@@ -215,9 +216,10 @@ const encodingVersion = 1;
  * @internal
  */
 export function encodeMessage(message: Message): string {
-	return `Z${encodingVersion}${JSON.stringify(message, (key, value) => {
+	return `Z${encodingVersion}${JSON.stringify(message, function (this: Record<string, unknown>, key, value: unknown) {
 		if (key == '_zenfs') return; // encoded differently
-		return value instanceof Uint8Array ? '$' + value.toBase64() : value;
+		const original = this[key];
+		return original instanceof Uint8Array ? '$' + original.toBase64() : value;
 	})}`;
 }
 

@@ -1,8 +1,20 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import type { InMemoryStore, StoreFS } from '@zenfs/core';
-import { InMemory, Port, attachFS, configure, configureSingle, fs, resolveMountConfig, waitOnline } from '@zenfs/core';
+import {
+	InMemory,
+	Port,
+	PortFS,
+	RPC,
+	attachFS,
+	configure,
+	configureSingle,
+	fs,
+	resolveMountConfig,
+	resolveRemoteMount,
+	waitOnline,
+} from '@zenfs/core';
 import assert from 'node:assert/strict';
-import { after, suite, test } from 'node:test';
+import { after, mock, suite, test } from 'node:test';
 import { MessageChannel, Worker } from 'node:worker_threads';
 import { setupLogs } from '@zenfs/devel/tests/logs';
 setupLogs();
@@ -122,5 +134,48 @@ await suite('Remote FS', () => {
 	after(async () => {
 		await remotePort.terminate();
 		remotePort.unref();
+	});
+});
+
+/** Connected objects that send messages like WebSockets */
+function socketPair(): [WebSocket, WebSocket] {
+	class Socket extends EventTarget {
+		public peer?: Socket;
+
+		public send(data: string): void {
+			queueMicrotask(() => this.peer!.dispatchEvent(new MessageEvent('message', { data })));
+		}
+	}
+
+	const local = new Socket();
+	const remote = new Socket();
+	local.peer = remote;
+	remote.peer = local;
+	return [local as unknown as WebSocket, remote as unknown as WebSocket];
+}
+
+suite('JSON-encoded messages', () => {
+	test('Buffers are sent as their data', async () => {
+		const [local, remote] = socketPair();
+		await resolveRemoteMount(RPC.fromWebSocket(remote), { backend: InMemory });
+		const portFS = new PortFS(RPC.fromWebSocket(local), 1000);
+		await portFS.ready();
+
+		await portFS.createFile('/file', { mode: 0o644, uid: 0, gid: 0 });
+		assert.equal(await portFS.write('/file', Buffer.from('data'), 0), 4);
+
+		const data = new Uint8Array(4);
+		await portFS.read('/file', data, 0, 4);
+		assert.deepEqual(data, new TextEncoder().encode('data'));
+	});
+
+	test('removed handlers are not called', () => {
+		const [socket] = socketPair();
+		const port = RPC.fromWebSocket(socket);
+		const handler = mock.fn();
+		port.addHandler(handler);
+		port.removeHandler(handler);
+		socket.dispatchEvent(new MessageEvent('message', { data: RPC.encodeMessage({ _zenfs: true, id: '', method: 'sync', stack: '' }) }));
+		assert.equal(handler.mock.callCount(), 0);
 	});
 });
