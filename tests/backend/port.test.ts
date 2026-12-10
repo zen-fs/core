@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import type { InMemoryStore, StoreFS } from '@zenfs/core';
-import { InMemory, Inode, Port, PortFS, RPC, attachFS, configure, configureSingle, fs, resolveMountConfig, resolveRemoteMount } from '@zenfs/core';
+import {
+	InMemory,
+	Inode,
+	Port,
+	PortFS,
+	RPC,
+	attachFS,
+	configure,
+	configureSingle,
+	detachFS,
+	fs,
+	resolveMountConfig,
+	resolveRemoteMount,
+} from '@zenfs/core';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { after, mock, suite, test } from 'node:test';
@@ -176,6 +189,20 @@ suite('JSON-encoded messages', () => {
 		inode.attributes.set('user.test', new TextEncoder().encode('value'));
 		await portFS.touch('/touched', inode);
 		assert.deepEqual((await remoteFS.stat('/touched')).attributes?.get('user.test'), new TextEncoder().encode('value'));
+	});
+
+	test('detachFS stops handling requests', async () => {
+		const [local, remote] = socketPair();
+		const remoteFS = await resolveMountConfig({ backend: InMemory });
+		attachFS(remote, remoteFS);
+		detachFS(remote, remoteFS);
+		await assert.rejects(new PortFS(local, 100).ready(), { code: 'ETIMEDOUT' });
+
+		const { port1, port2 } = new MessageChannel();
+		attachFS(port2, remoteFS);
+		detachFS(port2, remoteFS);
+		await assert.rejects(new PortFS(port1, 100).ready(), { code: 'ETIMEDOUT' });
+		port1.close();
 	});
 
 	test('removed handlers are not called', () => {

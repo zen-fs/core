@@ -119,14 +119,28 @@ export class PortFS<T extends RPC.Channel = RPC.Channel> extends Async(FileSyste
 	}
 }
 
+interface Attached {
+	port: RPC.Port;
+	handler: (request: RPC.Request) => Promise<void>;
+}
+
+/** The request handler `attachFS` added for each file system, by channel */
+const attached = new WeakMap<FileSystem, Map<RPC.Channel, Attached>>();
+
 export function attachFS(channel: RPC.Channel | RPC.Port, fs: FileSystem): void {
 	const port = RPC.from(channel);
-	RPC.attach<RPC.Request>(port, request => RPC.handleRequest(port, fs, request));
+	const handler = (request: RPC.Request) => RPC.handleRequest(port, fs, request);
+	const channels = attached.get(fs) ?? new Map<RPC.Channel, Attached>();
+	attached.set(fs, channels.set(port.channel, { port, handler }));
+	RPC.attach<RPC.Request>(port, handler);
 }
 
 export function detachFS(channel: RPC.Channel | RPC.Port, fs: FileSystem): void {
-	const port = RPC.from(channel);
-	RPC.detach<RPC.Request>(port, request => RPC.handleRequest(port, fs, request));
+	const key = RPC.isPort(channel) ? channel.channel : channel;
+	const entry = attached.get(fs)?.get(key);
+	if (!entry) return;
+	attached.get(fs)!.delete(key);
+	RPC.detach<RPC.Request>(entry.port, entry.handler);
 }
 
 const _Port = {
