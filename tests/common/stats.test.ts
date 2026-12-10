@@ -22,6 +22,8 @@ suite('Stats', () => {
 		const partial = fs.Stats.from({ size: 10, mode: fs.constants.S_IFDIR | 0o755 });
 		assert.equal(partial.size, 10);
 		assert(partial.isDirectory());
+
+		assert.equal(fs.Stats.from({}).mode, fs.constants.S_IFREG | 0o644);
 	});
 
 	test('nanosecond timestamps keep fractions of a millisecond', () => {

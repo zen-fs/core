@@ -131,7 +131,7 @@ export abstract class StatsCommon<T extends number | bigint> implements Node.Sta
 		this.size = this._convert(size ?? 0);
 		this.ino = this._convert(ino ?? 0);
 		this.nlink = this._convert(nlink ?? 1);
-		const numericMode = Number(mode ?? 0o644 & c.S_IFREG);
+		const numericMode = Number(mode ?? 0o644);
 		this.mode = this._convert(numericMode & c.S_IFMT ? numericMode : numericMode | c.S_IFREG);
 		this.rdev = this._convert(rdev ?? 0);
 		this.dev = this._convert(dev ?? 0);
