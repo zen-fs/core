@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-import { Index, Inode } from '@zenfs/core';
+import { Index, IndexFS, Inode } from '@zenfs/core';
+import { withErrno } from 'kerium';
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 
@@ -90,5 +91,58 @@ suite('Index', () => {
 			atDepth(1000, () => index._alloc()),
 			120_002n,
 		);
+	});
+});
+
+suite('IndexFS', () => {
+	class DirectoryRejectingFS extends IndexFS {
+		public readonly created: string[] = [];
+
+		public constructor() {
+			super(0, 'test', buildIndex(0));
+		}
+
+		protected _create(path: string, inode: Inode): Promise<void> {
+			return Promise.try(() => this._createSync(path, inode));
+		}
+
+		protected _createSync(path: string, inode: Inode): void {
+			if (inode.mode & 0o40000) throw withErrno('EIO');
+			this.created.push(path);
+		}
+
+		protected async remove(): Promise<void> {}
+		protected removeSync(): void {}
+		public read(): Promise<number> {
+			return Promise.resolve(0);
+		}
+		public readSync(): number {
+			return 0;
+		}
+		public write(): Promise<number> {
+			return Promise.resolve(0);
+		}
+		public writeSync(): number {
+			return 0;
+		}
+	}
+
+	test('files and directories are created in the backend, and removed from the index if that fails', async () => {
+		const fs = new DirectoryRejectingFS();
+		const options = { mode: 0o755, uid: 0, gid: 0 };
+
+		await fs.createFile('/file', options);
+		assert.deepEqual(fs.created, ['/file']);
+
+		await assert.rejects(fs.mkdir('/dir', options), { code: 'EIO' });
+		assert.throws(() => fs.mkdirSync('/dir', options), { code: 'EIO' });
+		assert(!fs.index.has('/dir'));
+	});
+
+	test('created inodes are not the index entries', () => {
+		const fs = new DirectoryRejectingFS();
+		const inode = fs.createFileSync('/file', { mode: 0o644, uid: 0, gid: 0 });
+		inode.size = 10;
+		assert.equal(fs.index.get('/file')!.size, 0);
 	});
 });

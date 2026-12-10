@@ -16,10 +16,9 @@ interface MoveInfo {
 
 /**
  * A file system that uses an `Index` for metadata.
+ * Subclasses create files and directories in their backend with `_create` and remove them with `remove`.
  * @category Internals
  * @internal
- *
- * @todo [breaking] replace the three method `create` system with something more intuitive, e.g. requiring subclasses to implement `createFile`, with this just exposing `create` for convenience.
  */
 export abstract class IndexFS extends FileSystem {
 	public constructor(
@@ -68,7 +67,7 @@ export abstract class IndexFS extends FileSystem {
 		for (const { to, inode } of toRename) {
 			const data = contents.get(to)!;
 			this.index.set(to, inode);
-			if ((inode.mode & S_IFMT) == S_IFDIR) await this._mkdir?.(to, inode);
+			if ((inode.mode & S_IFMT) == S_IFDIR) await this._create(to, inode);
 			else await this.write(to, data, 0);
 		}
 	}
@@ -89,7 +88,7 @@ export abstract class IndexFS extends FileSystem {
 		for (const { to, inode } of toRename) {
 			const data = contents.get(to)!;
 			this.index.set(to, inode);
-			if ((inode.mode & S_IFMT) == S_IFDIR) this._mkdirSync?.(to, inode);
+			if ((inode.mode & S_IFMT) == S_IFDIR) this._createSync(to, inode);
 			else this.writeSync(to, data, 0);
 		}
 	}
@@ -153,12 +152,14 @@ export abstract class IndexFS extends FileSystem {
 		this.removeSync(path);
 	}
 
-	/** Create a new file in the underlying backend */
-	protected _create?(path: string, inode: Inode): Promise<void>;
-	/** Create a new file in the underlying backend */
-	protected _createSync?(path: string, inode: Inode): void;
+	/** Creates a file or directory, whose type is given by the inode's mode, in the backend */
+	protected abstract _create(path: string, inode: Inode): Promise<void>;
 
-	protected create(path: string, options: CreationOptions) {
+	/** Creates a file or directory, whose type is given by the inode's mode, in the backend */
+	protected abstract _createSync(path: string, inode: Inode): void;
+
+	/** Adds a new file or directory to the index */
+	protected create(path: string, options: CreationOptions): Inode {
 		if (this.index.has(path)) throw withErrno('EEXIST');
 
 		const parent = this.index.get(dirname(path));
@@ -180,43 +181,44 @@ export abstract class IndexFS extends FileSystem {
 		return inode;
 	}
 
-	public async createFile(path: string, options: CreationOptions): Promise<Inode> {
-		const inode = this.create(path, { ...options, mode: options.mode | S_IFREG });
+	/** Adds a file or directory to the index and creates it in the backend, removing it from the index if that fails */
+	protected async commitNew(path: string, options: CreationOptions): Promise<Inode> {
+		const inode = this.create(path, options);
 		try {
-			await this._create?.(path, inode);
-			return inode;
+			await this._create(path, inode);
 		} catch (e) {
 			this.index.delete(path);
 			throw e;
 		}
+		return new Inode(inode);
+	}
+
+	/** Adds a file or directory to the index and creates it in the backend, removing it from the index if that fails */
+	protected commitNewSync(path: string, options: CreationOptions): Inode {
+		const inode = this.create(path, options);
+		try {
+			this._createSync(path, inode);
+		} catch (e) {
+			this.index.delete(path);
+			throw e;
+		}
+		return new Inode(inode);
+	}
+
+	public async createFile(path: string, options: CreationOptions): Promise<Inode> {
+		return await this.commitNew(path, { ...options, mode: options.mode | S_IFREG });
 	}
 
 	public createFileSync(path: string, options: CreationOptions): Inode {
-		const inode = this.create(path, { ...options, mode: options.mode | S_IFREG });
-		try {
-			this._createSync?.(path, inode);
-			return inode;
-		} catch (e) {
-			this.index.delete(path);
-			throw e;
-		}
+		return this.commitNewSync(path, { ...options, mode: options.mode | S_IFREG });
 	}
 
-	protected _mkdir?(path: string, options: CreationOptions): Promise<void>;
-	protected _mkdirSync?(path: string, options: CreationOptions): void;
-
 	public async mkdir(path: string, options: CreationOptions): Promise<Inode> {
-		options = { ...options, mode: options.mode | S_IFDIR };
-		const inode = this.create(path, options);
-		await this._mkdir?.(path, options);
-		return inode;
+		return await this.commitNew(path, { ...options, mode: options.mode | S_IFDIR });
 	}
 
 	public mkdirSync(path: string, options: CreationOptions): Inode {
-		options = { ...options, mode: options.mode | S_IFDIR };
-		const inode = this.create(path, options);
-		this._mkdirSync?.(path, options);
-		return inode;
+		return this.commitNewSync(path, { ...options, mode: options.mode | S_IFDIR });
 	}
 
 	public link(): Promise<void> {

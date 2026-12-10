@@ -106,6 +106,7 @@ export class FetchFS extends IndexFS {
 	}
 
 	protected async _create(path: string, inode: Inode): Promise<void> {
+		if (isDirectory(inode)) return;
 		await requests
 			.set(this.baseUrl + path, new Uint8Array(inode.size), { warn, cacheOnly: !this.remoteWrite, method: 'PUT' }, this.requestInit)
 			.catch(parseError);
