@@ -163,8 +163,7 @@ export interface Port extends _Port {}
  * Main:
  *
  * ```ts
- * import { configure } from '@zenfs/core';
- * import { Port } from '@zenfs/port';
+ * import { configure, Port } from '@zenfs/core';
  * import { Worker } from 'node:worker_threads';
  *
  * const worker = new Worker('worker.js');
@@ -182,10 +181,10 @@ export interface Port extends _Port {}
  * Worker:
  *
  * ```ts
- * import { InMemory, resolveRemoteMount, attachFS } from '@zenfs/core';
+ * import { InMemory, resolveRemoteMount } from '@zenfs/core';
  * import { parentPort } from 'node:worker_threads';
  *
- * await resolveRemoteMount(parentPort, { backend: InMemory, name: 'tmp' });
+ * await resolveRemoteMount(parentPort, { backend: InMemory, label: 'tmp' });
  * ```
  *
  * If you are using using web workers, you would use `self` instead of importing `parentPort` in the worker, and would not need to import `Worker` in the main thread.
@@ -198,7 +197,7 @@ export interface Port extends _Port {}
  *
  * const { port1: localPort, port2: remotePort } = new MessageChannel();
  *
- * fs.mount('/remote', await resolveRemoteMount(remotePort, { backend: InMemory, name: 'tmp' }));
+ * fs.mount('/remote', await resolveRemoteMount(remotePort, { backend: InMemory, label: 'tmp' }));
  * fs.mount('/port', await resolveMountConfig({ backend: Port, port: localPort }));
  *
  * const content = 'FS is in a port';
