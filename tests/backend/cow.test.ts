@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-import { CopyOnWriteFS, InMemoryStore, StoreFS } from '@zenfs/core';
+import { CopyOnWriteFS, InMemoryStore, Journal, StoreFS } from '@zenfs/core';
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 import { setupLogs } from '@zenfs/devel/tests/logs';
@@ -41,5 +41,22 @@ suite('CopyOnWrite', () => {
 
 		assert.equal(typeof fs.statSync('/file').ino, 'bigint');
 		assert.equal(typeof fs.createFileSync('/new', options).ino, 'bigint');
+	});
+
+	test('journals keep paths with newlines and spaces', () => {
+		const journal = new Journal();
+		journal.add('delete', '/new\nline');
+		journal.add('delete', '/with space');
+
+		const parsed = new Journal().fromString(journal.toString());
+		assert(parsed.isDeleted('/new\nline'));
+		assert(parsed.isDeleted('/with space'));
+		assert(!parsed.isDeleted('/new'));
+	});
+
+	test('version 0 journals can be read', () => {
+		const journal = new Journal().fromString('#journal@v0\ndelete /a\ndelete /with space');
+		assert(journal.isDeleted('/a'));
+		assert(journal.isDeleted('/with space'));
 	});
 });

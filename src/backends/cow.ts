@@ -52,7 +52,7 @@ export interface JournalEntry {
 	op: JournalOperation;
 }
 
-const journalMagicString = '#journal@v0\n';
+const journalMagic = /^#journal@v(\d+)\n/;
 
 /**
  * Tracks various operations for the CoW backend
@@ -66,26 +66,29 @@ export class Journal extends EventEmitter<{
 	protected entries: JournalEntry[] = [];
 
 	public toString(): string {
-		return journalMagicString + this.entries.map(entry => `${entry.op.padEnd(maxOpLength)} ${entry.path}`).join('\n');
+		return '#journal@v1\n' + this.entries.map(entry => `${entry.op.padEnd(maxOpLength)} ${JSON.stringify(entry.path)}`).join('\n');
 	}
 
 	/**
 	 * Parse a journal from a string
 	 */
 	public fromString(value: string): this {
-		if (!value.startsWith(journalMagicString)) throw err(withErrno('EINVAL', 'Invalid journal contents, refusing to parse'));
+		const version = journalMagic.exec(value)?.[1];
+		if (!version) throw err(withErrno('EINVAL', 'Invalid journal contents, refusing to parse'));
 
 		for (const line of value.split('\n')) {
-			if (line.startsWith('#')) continue; // ignore comments
+			if (!line || line.startsWith('#')) continue;
 
-			const [op, path] = line.split(/\s+/);
+			const space = line.search(/\s/);
+			const op = space == -1 ? line : line.slice(0, space);
+			const rawPath = space == -1 ? '' : line.slice(space).trimStart();
 
 			if (!isJournalOp(op)) {
 				warn('Unknown operation in journal (skipping): ' + op);
 				continue;
 			}
 
-			this.entries.push({ op, path });
+			this.entries.push({ op, path: version == '0' ? rawPath : (JSON.parse(rawPath) as string) });
 		}
 
 		return this;
