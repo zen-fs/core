@@ -16,7 +16,10 @@ export type { ReadStreamOptions, WriteStreamOptions } from 'node:fs';
 
 type OperationCallback<T = void> = (error: Error | null, result: T) => void;
 
-/** The file system operations a stream's `fs` option can provide */
+/**
+ * The file system operations a stream's `fs` option can provide
+ * @internal
+ */
 export interface StreamOperations {
 	open?: (path: fs.PathLike, flags: fs.OpenMode, mode: fs.Mode, callback: OperationCallback<number>) => void;
 	read?: (fd: number, buffer: Uint8Array, offset: number, length: number, position: number | null, callback: OperationCallback<number>) => void;
@@ -42,6 +45,7 @@ function callOperation<T>(run: (callback: OperationCallback<T>) => void): Promis
 
 /**
  * A file opened through a stream's `fs` operations, providing what a stream needs from a `FileHandle`.
+ * @internal
  */
 export class OperationsHandle {
 	public constructor(
@@ -136,6 +140,7 @@ export class OperationsHandle {
 
 /**
  * Throws Node's errors for a stream's `fs` option that is missing an operation the stream needs.
+ * @internal
  */
 export function validateOperations(operations: StreamOperations, kind: 'read' | 'write', options: { fd?: unknown; autoClose?: boolean }): void {
 	if (options.fd == null) validateType(operations.open, 'options.fs.open', 'function');
