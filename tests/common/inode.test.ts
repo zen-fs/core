@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-import { Inode } from '@zenfs/core';
+import { Attributes, Inode } from '@zenfs/core';
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
 import { encodeUTF8 } from 'utilium';
@@ -114,6 +114,26 @@ suite('Attributes', () => {
 
 		copy.attributes.set('user.b', encodeUTF8('b'));
 		assert.deepEqual(Array.from(copy.attributes.keys()), ['user.a', 'user.b']);
+	});
+
+	test('attributes created on their own have as much room as an inode', () => {
+		const attributes = new Attributes();
+		attributes.set('user.big', new Uint8Array(3900).fill(7));
+		assert.deepEqual(attributes.get('user.big'), new Uint8Array(3900).fill(7));
+	});
+
+	test('attributes that do not fit throw ENOSPC and change nothing', () => {
+		const { attributes } = new Inode();
+		attributes.set('user.a', new Uint8Array(2000).fill(1));
+
+		assert.throws(() => attributes.set('user.b', new Uint8Array(2000)), { code: 'ENOSPC' });
+		assert.throws(() => attributes.getOrInsert('user.b', new Uint8Array(2000)), { code: 'ENOSPC' });
+		assert.throws(() => attributes.set('user.a', new Uint8Array(4000)), { code: 'ENOSPC' });
+		assert.deepEqual(Array.from(attributes.keys()), ['user.a']);
+		assert.deepEqual(attributes.get('user.a'), new Uint8Array(2000).fill(1));
+
+		attributes.set('user.a', new Uint8Array(3900));
+		assert.equal(attributes.get('user.a')!.byteLength, 3900);
 	});
 
 	test('sizes larger than 4 GiB', () => {

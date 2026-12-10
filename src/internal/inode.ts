@@ -69,6 +69,17 @@ class Attribute extends struct.packed('Attribute', { keySize: t.uint32, valueSiz
  * @internal
  */
 export class Attributes extends struct.packed('Attributes', { size: t.uint32 }) implements Map<string, Uint8Array> {
+	/** Without a buffer, allocates as much room for attributes as an inode has */
+	public constructor(buffer: ArrayBufferLike = new ArrayBuffer(4 + maxDynamicData), byteOffset?: number, byteLength?: number) {
+		super(buffer, byteOffset, byteLength);
+	}
+
+	/** Throws `ENOSPC` if an attribute does not fit, where `end` is the offset after the last attribute and `freed` is the size of one being replaced */
+	protected assertFits(end: number, freed: number, name: string, value: Uint8Array): void {
+		const used = end - this.byteOffset - sizeof(this) - freed;
+		if (used + 8 + encodeUTF8(name).length + value.length > maxDynamicData) throw withErrno('ENOSPC');
+	}
+
 	public get byteSize(): number {
 		let offset = this.byteOffset + sizeof(this);
 		for (let i = 0; i < this.size; i++) {
@@ -109,9 +120,11 @@ export class Attributes extends struct.packed('Attributes', { size: t.uint32 }) 
 			offset += entry.size;
 		}
 
+		const value = callback(name);
+		this.assertFits(offset, 0, name, value);
 		const attr = new Attribute(this.buffer, offset);
 		attr.name = name;
-		attr.value = callback(name);
+		attr.value = value;
 		this.size++;
 		return attr.value;
 	}
@@ -124,6 +137,8 @@ export class Attributes extends struct.packed('Attributes', { size: t.uint32 }) 
 			if (entry.name == name) remove = [offset, entry.size];
 			offset += entry.size;
 		}
+
+		this.assertFits(offset, remove?.[1] ?? 0, name, value);
 
 		const buf = new Uint8Array(this.buffer);
 
@@ -212,6 +227,13 @@ export class Attributes extends struct.packed('Attributes', { size: t.uint32 }) 
 		const json: Record<string, string> = {};
 		for (const [name, value] of this) json[name] = value.toBase64();
 		return json;
+	}
+
+	public fromJSON(attributes?: Record<string, string>): this {
+		for (const [name, value] of Object.entries(attributes ?? {})) {
+			if (typeof value == 'string') this.set(name, Uint8Array.fromBase64(value));
+		}
+		return this;
 	}
 }
 
@@ -457,9 +479,7 @@ export class Inode
 
 	public static fromJSON({ ino, data, attributes, ...rest }: InodeJSON): Inode {
 		const inode = new Inode({ ...rest, ino: BigInt(ino), data: data === undefined ? undefined : BigInt(data) });
-		for (const [name, value] of Object.entries(attributes ?? {})) {
-			if (typeof value == 'string') inode.attributes.set(name, Uint8Array.fromBase64(value));
-		}
+		inode.attributes.fromJSON(attributes);
 		return inode;
 	}
 
