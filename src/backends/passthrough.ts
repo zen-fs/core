@@ -71,30 +71,41 @@ export class PassthroughFS extends FileSystem {
 	}
 
 	/**
+	 * Applies the mode, owner and size in `metadata` to the host file.
 	 * @privateRemarks
 	 * Timestamps should be updated by the underlying file system.
 	 */
-	public async touch(path: string, metadata: InodeLike): Promise<void> {
-		await using handle = await this.nodeFS.promises.open(this.path(path), 'r');
-		await handle.chmod(metadata.mode);
-		try {
-			await handle.chown(metadata.uid, metadata.gid);
-		} catch (error: any) {
-			err('Failed to chown passthrough file: ' + error.message);
+	public async touch(path: string, metadata: Partial<InodeLike>): Promise<void> {
+		const { mode, uid, gid, size } = metadata;
+		const target = this.path(path);
+		if (mode !== undefined) await this.nodeFS.promises.chmod(target, mode);
+		if (uid !== undefined || gid !== undefined) {
+			try {
+				await this.nodeFS.promises.chown(target, uid ?? -1, gid ?? -1);
+			} catch (error: any) {
+				err('Failed to chown passthrough file: ' + error.message);
+			}
 		}
+		if (size !== undefined && (await this.nodeFS.promises.stat(target)).size != size) await this.nodeFS.promises.truncate(target, size);
 	}
 
 	/**
+	 * Applies the mode, owner and size in `metadata` to the host file.
 	 * @privateRemarks
 	 * Timestamps should be updated by the underlying file system.
 	 */
-	public touchSync(path: string, metadata: InodeLike): void {
-		this.nodeFS.chmodSync(this.path(path), metadata.mode);
-		try {
-			this.nodeFS.chownSync(this.path(path), metadata.uid, metadata.gid);
-		} catch (error: any) {
-			err('Failed to chown passthrough file: ' + error.message);
+	public touchSync(path: string, metadata: Partial<InodeLike>): void {
+		const { mode, uid, gid, size } = metadata;
+		const target = this.path(path);
+		if (mode !== undefined) this.nodeFS.chmodSync(target, mode);
+		if (uid !== undefined || gid !== undefined) {
+			try {
+				this.nodeFS.chownSync(target, uid ?? -1, gid ?? -1);
+			} catch (error: any) {
+				err('Failed to chown passthrough file: ' + error.message);
+			}
 		}
+		if (size !== undefined && this.nodeFS.statSync(target).size != size) this.nodeFS.truncateSync(target, size);
 	}
 
 	public async unlink(path: string): Promise<void> {
