@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import type { InMemoryStore, StoreFS } from '@zenfs/core';
-import { InMemory, Port, PortFS, RPC, attachFS, configure, configureSingle, fs, resolveMountConfig, resolveRemoteMount } from '@zenfs/core';
+import { InMemory, Inode, Port, PortFS, RPC, attachFS, configure, configureSingle, fs, resolveMountConfig, resolveRemoteMount } from '@zenfs/core';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { after, mock, suite, test } from 'node:test';
@@ -158,6 +158,24 @@ suite('JSON-encoded messages', () => {
 		const data = new Uint8Array(4);
 		await portFS.read('/file', data, 0, 4);
 		assert.deepEqual(data, new TextEncoder().encode('data'));
+	});
+
+	test('touch only changes the metadata given', async () => {
+		const [local, remote] = socketPair();
+		const remoteFS = await resolveRemoteMount(remote, { backend: InMemory });
+		const portFS = new PortFS(local, 1000);
+		await portFS.ready();
+
+		await portFS.createFile('/touched', { mode: 0o100640, uid: 5, gid: 6 });
+		await portFS.touch('/touched', { size: 3 });
+
+		const { mode, uid, gid, size } = await remoteFS.stat('/touched');
+		assert.deepEqual({ mode, uid, gid, size }, { mode: 0o100640, uid: 5, gid: 6, size: 3 });
+
+		const inode = new Inode(await portFS.stat('/touched'));
+		inode.attributes.set('user.test', new TextEncoder().encode('value'));
+		await portFS.touch('/touched', inode);
+		assert.deepEqual((await remoteFS.stat('/touched')).attributes?.get('user.test'), new TextEncoder().encode('value'));
 	});
 
 	test('removed handlers are not called', () => {

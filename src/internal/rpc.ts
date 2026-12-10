@@ -10,6 +10,7 @@ import type { CreationOptions, FileSystem, UsageInfo } from '../internal/filesys
 import { Errno, Exception, withErrno } from 'kerium';
 import { err, info, warn } from 'kerium/log';
 import { isJSON, pick } from 'utilium';
+import { Attributes, type InodeJSON } from '../internal/inode.js';
 import { Inode } from '../internal/inode.js';
 import '../polyfills.js';
 
@@ -128,6 +129,13 @@ export interface Options {
 }
 
 /**
+ * The metadata sent by `touch`, which only has the fields being changed
+ * @category Internals
+ * @internal
+ */
+export type TouchMetadata = Partial<Omit<InodeJSON, 'ino' | 'data'>>;
+
+/**
  * The API for remote procedure calls
  * @category Internals
  * @internal
@@ -141,7 +149,7 @@ export interface Methods {
 	rmdir(path: string): void;
 	mkdir(path: string, options: CreationOptions): Uint8Array;
 	readdir(path: string): string[];
-	touch(path: string, metadata: Uint8Array): void;
+	touch(path: string, metadata: TouchMetadata): void;
 	exists(path: string): boolean;
 	link(target: string, link: string): void;
 	sync(): void;
@@ -375,9 +383,8 @@ export async function handleRequest(port: Port, fs: FileSystem & { _descriptors?
 				break;
 			}
 			case 'touch': {
-				const [path, metadata] = request.args;
-				await fs.touch(path, new Inode(metadata));
-				value = undefined;
+				const [path, { attributes, ...metadata }] = request.args;
+				await fs.touch(path, attributes ? { ...metadata, attributes: new Attributes().fromJSON(attributes) } : metadata);
 				break;
 			}
 

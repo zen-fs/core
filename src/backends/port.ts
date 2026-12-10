@@ -5,10 +5,10 @@ import type { InodeLike } from '../internal/inode.js';
 import type { Backend, FilesystemOf } from './backend.js';
 
 import { info } from 'kerium/log';
-import { omit } from 'utilium';
+import { omit, pick } from 'utilium';
 import { resolveMountConfig } from '../config.js';
 import { FileSystem } from '../internal/filesystem.js';
-import { Inode } from '../internal/inode.js';
+import { _inode_fields, Inode } from '../internal/inode.js';
 import * as RPC from '../internal/rpc.js';
 import { Async } from '../mixins/async.js';
 import '../polyfills.js';
@@ -67,9 +67,8 @@ export class PortFS<T extends RPC.Channel = RPC.Channel> extends Async(FileSyste
 		return result instanceof Inode ? result : new Inode(result);
 	}
 
-	public async touch(path: string, metadata: InodeLike | Inode): Promise<void> {
-		const inode = metadata instanceof Inode ? metadata : new Inode(metadata);
-		await this.rpc('touch', path, new Uint8Array(inode.buffer, inode.byteOffset, inode.byteLength));
+	public async touch(path: string, metadata: Partial<InodeLike>): Promise<void> {
+		await this.rpc('touch', path, { ...omit(pick(metadata, _inode_fields), 'ino', 'data'), attributes: metadata.attributes?.toJSON() });
 	}
 
 	public async sync(): Promise<void> {
