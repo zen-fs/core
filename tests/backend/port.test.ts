@@ -137,7 +137,7 @@ await suite('Remote FS', () => {
 	});
 });
 
-/** Connected objects that send messages like WebSockets */
+/** Connected objects that are treated as WebSockets */
 function socketPair(): [WebSocket, WebSocket] {
 	class Socket extends EventTarget {
 		public peer?: Socket;
@@ -146,6 +146,8 @@ function socketPair(): [WebSocket, WebSocket] {
 			queueMicrotask(() => this.peer!.dispatchEvent(new MessageEvent('message', { data })));
 		}
 	}
+
+	Object.setPrototypeOf(Socket.prototype, WebSocket.prototype);
 
 	const local = new Socket();
 	const remote = new Socket();
@@ -157,8 +159,8 @@ function socketPair(): [WebSocket, WebSocket] {
 suite('JSON-encoded messages', () => {
 	test('Buffers are sent as their data', async () => {
 		const [local, remote] = socketPair();
-		await resolveRemoteMount(RPC.fromWebSocket(remote), { backend: InMemory });
-		const portFS = new PortFS(RPC.fromWebSocket(local), 1000);
+		await resolveRemoteMount(remote, { backend: InMemory });
+		const portFS = new PortFS(local, 1000);
 		await portFS.ready();
 
 		await portFS.createFile('/file', { mode: 0o644, uid: 0, gid: 0 });
