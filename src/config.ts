@@ -53,9 +53,7 @@ export async function resolveMountConfig<T extends Backend>(configuration: Mount
 		return configuration;
 	}
 
-	if (isBackend(configuration)) {
-		configuration = { backend: configuration } as BackendConfiguration<T>;
-	}
+	configuration = isBackend(configuration) ? ({ backend: configuration } as BackendConfiguration<T>) : { ...configuration };
 
 	for (const [key, value] of Object.entries(configuration)) {
 		if (key == 'backend') continue;
@@ -67,7 +65,7 @@ export async function resolveMountConfig<T extends Backend>(configuration: Mount
 			throw log.err(withErrno('EINVAL', 'Invalid configuration, too deep and possibly infinite'));
 		}
 
-		(configuration as Record<string, FileSystem>)[key] = await resolveMountConfig(value, ++_depth);
+		(configuration as Record<string, FileSystem>)[key] = await resolveMountConfig(value, _depth + 1);
 	}
 
 	const { backend } = configuration;
@@ -103,9 +101,7 @@ export function resolveMountConfigSync<T extends Backend>(configuration: MountCo
 		return configuration;
 	}
 
-	if (isBackend(configuration)) {
-		configuration = { backend: configuration } as BackendConfiguration<T>;
-	}
+	configuration = isBackend(configuration) ? ({ backend: configuration } as BackendConfiguration<T>) : { ...configuration };
 
 	for (const [key, value] of Object.entries(configuration)) {
 		if (key == 'backend') continue;
@@ -117,7 +113,7 @@ export function resolveMountConfigSync<T extends Backend>(configuration: MountCo
 			throw log.err(withErrno('EINVAL', 'Invalid configuration, too deep and possibly infinite'));
 		}
 
-		(configuration as Record<string, FileSystem>)[key] = resolveMountConfigSync(value, ++_depth);
+		(configuration as Record<string, FileSystem>)[key] = resolveMountConfigSync(value, _depth + 1);
 	}
 
 	const { backend } = configuration;
@@ -285,9 +281,7 @@ const _defaultDirectories = ['/tmp', '/var', '/etc'];
 function inheritConfig<T extends Backend>(mountConfig: MountConfiguration<T>, configuration: SharedConfig): MountConfiguration<T> {
 	const config = isBackend(mountConfig) ? ({ backend: mountConfig } as BackendConfiguration<T>) : mountConfig;
 	if (!isBackendConfig(config)) return config;
-	config.cache ??= configuration.cache;
-	config.caseFold ??= configuration.caseFold;
-	return config;
+	return { ...config, cache: config.cache ?? configuration.cache, caseFold: config.caseFold ?? configuration.caseFold };
 }
 
 /**
@@ -321,10 +315,9 @@ export async function configure<T extends ConfigMounts>(configuration: Partial<C
 
 			const config = inheritConfig(mountConfig, configuration);
 
-			if (point == '/') await umount('/');
-
 			const fs = await resolveMountConfig(config);
 			if (isBackendConfig(config)) configured.add(fs);
+			if (point == '/') await umount('/');
 			await mountWithMkdir(point, fs);
 		}
 	}
@@ -376,10 +369,9 @@ export function configureSync<T extends ConfigMounts>(configuration: Partial<Con
 
 			const config = inheritConfig(mountConfig, configuration);
 
-			if (point == '/') umountSync('/');
-
 			const fs = resolveMountConfigSync(config);
 			if (isBackendConfig(config)) configured.add(fs);
+			if (point == '/') umountSync('/');
 			mountWithMkdirSync(point, fs);
 		}
 	}
