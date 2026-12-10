@@ -158,7 +158,7 @@ export class Index extends Map<string, Inode> {
 		this.clear();
 
 		for (const [path, node] of Object.entries(json.entries)) {
-			this.set(path, Inode.fromJSON({ ...node, ino: path == '/' ? 0 : node.ino, data: node.data ?? randomInt(1, size_max) }));
+			this.set(path, Inode.fromJSON({ ...node, ino: path == '/' ? 0 : node.ino, data: node.data ?? randomInt(1, Number.MAX_SAFE_INTEGER) }));
 		}
 
 		return this;

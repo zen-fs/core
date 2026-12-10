@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-import { Index, IndexFS, Inode } from '@zenfs/core';
+import { Index, IndexFS, Inode, type InodeJSON } from '@zenfs/core';
 import { withErrno } from 'kerium';
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
@@ -91,6 +91,17 @@ suite('Index', () => {
 			atDepth(1000, () => index._alloc()),
 			120_002n,
 		);
+	});
+
+	test('entries without a data ID get unique ones beyond 32 bits', () => {
+		const withoutData = (inode: Inode): InodeJSON => ({ ...inode.toJSON(), data: undefined });
+		const entries: Record<string, InodeJSON> = { '/': withoutData(new Inode({ ino: 0n, mode: 0o40755, nlink: 1 })) };
+		for (let i = 0; i < 1000; i++) entries[`/f${i}`] = withoutData(new Inode({ ino: BigInt(i + 1), mode: 0o100644, nlink: 1 }));
+
+		const index = new Index().fromJSON({ version: 1, entries });
+		const ids = new Set(Array.from(index.values(), inode => inode.data));
+		assert.equal(ids.size, index.size);
+		assert(ids.values().some(id => id > 0xffff_ffffn));
 	});
 });
 
