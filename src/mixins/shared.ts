@@ -18,7 +18,7 @@ export type Mixin<TBase extends typeof FileSystem, TMixin> = (abstract new (...a
  * @internal @hidden
  * Note this includes `existsSync`, even though it is a concrete method.
  */
-export type _SyncFSKeys = Exclude<Extract<keyof FileSystem, `${string}Sync`>, '_disableSync'>;
+export type _SyncFSKeys = Extract<keyof FileSystem, `${string}Sync`>;
 
 /**
  * @internal @hidden
