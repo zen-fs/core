@@ -126,13 +126,25 @@ suite('Context', () => {
 	});
 
 	test('bindContext should resolve root relative to the parent context', () => {
-		fs.mkdirSync('/secure');
-		const ctx = bindContext({ root: '/secure', credentials: { uid: 333, gid: 333 } });
+		fs.mkdirSync('/secure/inner', { recursive: true });
+		fs.mkdirSync('/outside');
+		const secure = bindContext({ root: '/secure' });
 
-		const plain = bindContext({ credentials: { uid: 1, gid: 1 } });
-		console.log('child of / context: ok, root =', plain.root);
+		assert.equal(secure.bind({ root: '/inner' }).root, '/secure/inner');
+		assert.equal(secure.bind({ root: '../../inner' }).root, '/secure/inner');
+		assert.equal(secure.bind({}).root, '/secure');
+		assert.throws(() => secure.bind({ root: '/outside' }), { code: 'ENOENT' });
+		assert.throws(() => bindContext({ root: '/missing' }), { code: 'ENOENT' });
+	});
 
-		assert.doesNotThrow(() => ctx.bind({ credentials: { uid: 500, gid: 500 } }));
+	test('only root can give a bound context different credentials', () => {
+		const user = bindContext({ credentials: { uid: 333, gid: 333 } });
+
+		assert.throws(() => user.bind({ credentials: { uid: 0, gid: 0 } }), { code: 'EPERM' });
+		assert.throws(() => user.bind({ credentials: { uid: 500, gid: 333 } }), { code: 'EPERM' });
+		assert.throws(() => user.bind({ credentials: { uid: 333, gid: 333, groups: [0] } }), { code: 'EPERM' });
+		assert.equal(user.bind({ credentials: { uid: 333, gid: 333 } }).credentials.uid, 333);
+		assert.equal(user.bind({}).credentials.uid, 333);
 	});
 
 	test('umask is inherited by children', () => {

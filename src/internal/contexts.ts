@@ -5,6 +5,7 @@ import { warn } from 'kerium/log';
 import type { Bound } from 'utilium';
 import type * as fs from '../node/index.js';
 import type * as path from '../path.js';
+import { join, resolve } from '../path.js';
 import type { Handle } from '../vfs/file.js';
 import type * as xattr from '../vfs/xattr.js';
 import type { Credentials, CredentialsInit } from './credentials.js';
@@ -28,10 +29,7 @@ export interface FSContext {
 	/** The unique ID of the context */
 	readonly id: number;
 
-	/**
-	 * The absolute root path of the context.
-	 * Note the parent's root is not considered
-	 */
+	/** The absolute root path of the context */
 	root: string;
 
 	/** The current working directory of the context */
@@ -90,6 +88,7 @@ export interface BoundContext extends FSContext {
  * @category Contexts
  */
 export interface ContextInit {
+	/** The root, inside the parent's root */
 	root?: string;
 	pwd?: string;
 	credentials?: CredentialsInit;
@@ -127,25 +126,47 @@ export function applyUmask($: unknown, mode: number): number {
 // 1 is reserved for the global/default context
 let _nextId = 2;
 
+/** Throws `EPERM` if `parent` may not give a child context `credentials`, since only root can raise them */
+function assertCanSetCredentials(parent: Credentials, credentials: Credentials): void {
+	if (parent.euid === 0) return;
+
+	const uids = [parent.uid, parent.euid, parent.suid];
+	const gids = [parent.gid, parent.egid, parent.sgid];
+
+	if (
+		[credentials.uid, credentials.euid, credentials.suid].every(uid => uids.includes(uid))
+		&& [credentials.gid, credentials.egid, credentials.sgid].every(gid => gids.includes(gid))
+		&& credentials.groups.every(gid => parent.groups.includes(gid))
+	)
+		return;
+
+	throw withErrno('EPERM', 'Only root can give a context different credentials');
+}
+
 /**
  * Create a blank FS Context
  * @internal
  * @category Contexts
- * @todo Make sure parent root can't be escaped
  *
  * This exists so that `kIsContext` is not exported and to make sure the context is "secure".
  */
 export function createChildContext(parent: FSContext, init: ContextInit = {}): FSContext & { parent: FSContext } {
 	assertContext(parent);
 
-	const { root = parent.root, pwd = parent.pwd, credentials = structuredClone(parent.credentials), umask = parent.umask, mounts } = init;
+	const { pwd = parent.pwd, umask = parent.umask, mounts } = init;
+
+	const inner = resolve('/', init.root ?? '/');
+	const root = inner == '/' ? parent.root : join(parent.root, inner);
+
+	const credentials = createCredentials(init.credentials ?? structuredClone(parent.credentials));
+	assertCanSetCredentials(parent.credentials, credentials);
 
 	const ctx: FSContext & { parent: FSContext } = {
 		[kIsContext]: true,
 		id: _nextId++,
 		root,
 		pwd,
-		credentials: createCredentials(credentials),
+		credentials,
 		umask,
 		descriptors: new Map(),
 		parent: parent,
