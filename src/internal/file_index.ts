@@ -19,8 +19,6 @@ export interface IndexData {
 	entries: Record<string, InodeJSON>;
 }
 
-export const version = 1;
-
 /**
  * An index of file metadata
  * @category Internals
@@ -29,12 +27,14 @@ export const version = 1;
 export class Index extends Map<string, Inode> {
 	public maxSize: number = size_max;
 
+	public static readonly version = 1;
+
 	/**
 	 * Converts the index to JSON
 	 */
 	public toJSON(): IndexData {
 		return {
-			version,
+			version: Index.version,
 			maxSize: this.maxSize,
 			// @todo use `Iterator.map` #296
 			entries: Object.fromEntries(Array.from(this).map(([k, v]) => [k, v.toJSON()])),
@@ -153,7 +153,7 @@ export class Index extends Map<string, Inode> {
 	 * Loads the index from JSON data
 	 */
 	public fromJSON(json: IndexData): this {
-		if (json.version != version) throw withErrno('EINVAL', 'Index version mismatch');
+		if (json.version != Index.version) throw withErrno('EINVAL', 'Index version mismatch');
 
 		this.clear();
 
