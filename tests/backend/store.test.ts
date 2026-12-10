@@ -209,6 +209,43 @@ suite('StoreFS', () => {
 		assert.deepEqual(store.get(100n), original);
 	});
 
+	test('renaming over a hard link keeps the other links', async () => {
+		const options = { mode: 0o644, uid: 0, gid: 0 };
+		await fs.createFile('/linked', options);
+		await fs.write('/linked', encodeUTF8('linked'), 0);
+		await fs.link('/linked', '/linked-2');
+		await fs.createFile('/replacement', options);
+		await fs.rename('/replacement', '/linked-2');
+
+		assert.equal((await fs.stat('/linked')).nlink, 1);
+		const data = new Uint8Array(6);
+		await fs.read('/linked', data, 0, 6);
+		assert.deepEqual(data, encodeUTF8('linked'));
+
+		fs.linkSync('/linked', '/linked-3');
+		fs.renameSync('/linked', '/linked-3');
+		assert.equal(fs.statSync('/linked-3').nlink, 2);
+		assert(fs.existsSync('/linked'));
+	});
+
+	test('renaming a directory replaces an empty directory', () => {
+		const options = { mode: 0o755, uid: 0, gid: 0 };
+		fs.mkdirSync('/rename-source', options);
+		fs.mkdirSync('/rename-target', options);
+		fs.mkdirSync('/rename-full', options);
+		fs.mkdirSync('/rename-full/child', options);
+
+		assert.throws(() => fs.renameSync('/rename-source', '/rename-full'), { code: 'ENOTEMPTY' });
+		fs.renameSync('/rename-source', '/rename-target');
+		assert.deepEqual(
+			fs
+				.readdirSync('/')
+				.filter(name => name.startsWith('rename-'))
+				.sort(),
+			['rename-full', 'rename-target'],
+		);
+	});
+
 	test('refuses JSON directory listings from before #235', async () => {
 		const store = new InMemoryStore(0x100000, 'json-listing');
 		const { buffer, byteOffset, byteLength } = new Inode({ ino: 0n, data: 1n, mode: S_IFDIR | 0o777, nlink: 1 });

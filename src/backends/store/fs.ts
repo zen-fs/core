@@ -7,9 +7,9 @@ import { id_max, S_IFDIR, S_IFREG } from '../../constants.js';
 import { Index } from '../../internal/file_index.js';
 import type { CreationOptions, UsageInfo } from '../../internal/filesystem.js';
 import { FileSystem } from '../../internal/filesystem.js';
-import { Inode, isDirectory, isFile, rootIno, type InodeLike } from '../../internal/inode.js';
+import { Inode, isDirectory, rootIno, type InodeLike } from '../../internal/inode.js';
 import { basename, dirname, join, parse, relative } from '../../path.js';
-import { type DirType, ifToDt } from '../../vfs/dir.js';
+import { DirType, ifToDt } from '../../vfs/dir.js';
 import { WrappedTransaction, type Store } from './store.js';
 
 const DirEntry = struct.packed(
@@ -187,6 +187,16 @@ function resizeData(inode: Inode, data: Uint8Array | undefined, size: number): U
 	return copy;
 }
 
+/** Throws if an entry of `type` can not replace `existing` in a rename, where `listing` is the data of a directory */
+function checkReplaceable(existing: Inode, type: DirType, listing?: Uint8Array): void {
+	if (!isDirectory(existing)) {
+		if (type == DirType.DIR) throw withErrno('ENOTDIR');
+		return;
+	}
+	if (type != DirType.DIR) throw withErrno('EISDIR');
+	if (DirListing.decode(listing ?? _throw(withErrno('ENODATA'))).size) throw withErrno('ENOTEMPTY');
+}
+
 /** Most times a method is run before giving up when other threads keep changing what it read */
 const maxAttempts = 100;
 
@@ -262,6 +272,16 @@ export class StoreFS<T extends Store = Store> extends FileSystem {
 			this._ids.delete(path);
 		}
 		this._paths.delete(ino);
+	}
+
+	/**
+	 * Remove one path of an inode
+	 */
+	_removePath(ino: bigint, path: string) {
+		const paths = this._paths.get(ino);
+		paths?.delete(path);
+		if (!paths?.size) this._paths.delete(ino);
+		if (this._ids.get(path) === ino) this._ids.delete(path);
 	}
 
 	/**
@@ -452,21 +472,27 @@ export class StoreFS<T extends Store = Store> extends FileSystem {
 		const newDirNode: Inode = sameParent ? oldDirNode : await this.findInode(tx, _new.dir);
 		const newDirList = sameParent ? oldDirList : DirListing.decode((await tx.get(newDirNode.data)) ?? _throw(withErrno('ENODATA')));
 
-		const existingEntry = newDirList.get(_new.base);
-		const existingIno = existingEntry?.id;
+		const existingIno = newDirList.get(_new.base)?.id;
+		if (existingIno === ino) return;
 		const updated = newDirList.with(_new.base, ino, type);
 
 		if (existingIno !== undefined) {
 			const existing = new Inode((await tx.get(existingIno)) ?? _throw(withErrno('ENOENT')));
-			if (!isFile(existing)) throw withErrno('EISDIR');
+			checkReplaceable(existing, type, isDirectory(existing) ? await tx.get(existing.data) : undefined);
 
-			await tx.remove(existing.data);
-			await tx.remove(existingIno);
+			if (existing.nlink > 1) {
+				existing.update({ nlink: existing.nlink - 1 });
+				await tx.set(existingIno, existing);
+			} else {
+				await tx.remove(existing.data);
+				await tx.remove(existingIno);
+			}
 		}
 
 		if (!sameParent) await tx.set(oldDirNode.data, oldDirList);
 		await tx.set(newDirNode.data, updated);
 		await tx.commit();
+		if (existingIno !== undefined) this._removePath(existingIno, newPath);
 		this._move(oldPath, newPath);
 	}
 
@@ -503,21 +529,27 @@ export class StoreFS<T extends Store = Store> extends FileSystem {
 		const newDirNode: Inode = sameParent ? oldDirNode : this.findInodeSync(tx, _new.dir);
 		const newDirList = sameParent ? oldDirList : DirListing.decode(tx.getSync(newDirNode.data) ?? _throw(withErrno('ENODATA')));
 
-		const existingEntry = newDirList.get(_new.base);
-		const existingIno = existingEntry?.id;
+		const existingIno = newDirList.get(_new.base)?.id;
+		if (existingIno === ino) return;
 		const updated = newDirList.with(_new.base, ino, type);
 
 		if (existingIno !== undefined) {
 			const existing = new Inode(tx.getSync(existingIno) ?? _throw(withErrno('ENOENT')));
-			if (!isFile(existing)) throw withErrno('EISDIR');
+			checkReplaceable(existing, type, isDirectory(existing) ? tx.getSync(existing.data) : undefined);
 
-			tx.removeSync(existing.data);
-			tx.removeSync(existingIno);
+			if (existing.nlink > 1) {
+				existing.update({ nlink: existing.nlink - 1 });
+				tx.setSync(existingIno, existing);
+			} else {
+				tx.removeSync(existing.data);
+				tx.removeSync(existingIno);
+			}
 		}
 
 		if (!sameParent) tx.setSync(oldDirNode.data, oldDirList);
 		tx.setSync(newDirNode.data, updated);
 		tx.commitSync();
+		if (existingIno !== undefined) this._removePath(existingIno, newPath);
 		this._move(oldPath, newPath);
 	}
 
