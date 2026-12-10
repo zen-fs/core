@@ -275,8 +275,12 @@ export function fstatSync(this: V_Context, fd: number, options?: fs.StatOptions)
 fstatSync satisfies typeof fs.fstatSync;
 
 export function closeSync(this: V_Context, fd: number): void {
-	fromFD(this, fd).closeSync();
-	deleteFD(this, fd);
+	const handle = fromFD(this, fd);
+	try {
+		handle.closeSync();
+	} finally {
+		deleteFD(this, fd);
+	}
 }
 closeSync satisfies typeof fs.closeSync;
 

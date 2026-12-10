@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { UV, withErrno } from 'kerium';
+import { warn } from 'kerium/log';
 import * as c from '../constants.js';
 import type { V_Context } from '../context.js';
 import { contextOf } from '../internal/contexts.js';
@@ -127,11 +128,25 @@ export class Handle {
 		return this.syncSync();
 	}
 
+	/**
+	 * Reports a failure to write cached changes while closing.
+	 * Only handles that can write throw it, since the changes may not be theirs.
+	 */
+	protected closeFailed(error: unknown): void {
+		if (this.flag & (c.O_WRONLY | c.O_RDWR)) throw error;
+		warn(`Failed to write cached changes to ${this.path}: ${Error.isError(error) ? error.message : String(error)}`);
+	}
+
+	/** The handle is closed even if writing cached changes fails */
 	public closeSync(): void {
 		if (this.closed) throw UV('EBADF', 'close', this.path);
-		this.syncSync();
-		if (--this.refs > 0) return;
-		this.disposeSync(true);
+		try {
+			this.syncSync();
+		} catch (error) {
+			this.closeFailed(error);
+		} finally {
+			if (--this.refs <= 0) this.disposeSync(true);
+		}
 	}
 
 	/**
@@ -272,11 +287,16 @@ export class Handle {
 		return this.sync();
 	}
 
+	/** The handle is closed even if writing cached changes fails */
 	public async close(): Promise<void> {
 		if (this.closed) throw UV('EBADF', 'close', this.path);
-		await this.sync();
-		if (--this.refs > 0) return;
-		this.dispose(true);
+		try {
+			await this.sync();
+		} catch (error) {
+			this.closeFailed(error);
+		} finally {
+			if (--this.refs <= 0) this.dispose(true);
+		}
 	}
 
 	/**

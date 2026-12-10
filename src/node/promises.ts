@@ -511,10 +511,13 @@ export class FileHandle implements promises.FileHandle {
 
 	public async close(): Promise<void> {
 		if (this._fd == -1) return;
-		await this.vfs.close();
-		deleteFD(this.context, this._fd);
-		// Like Node, the descriptor is invalidated so later use fails validation
-		this._fd = -1;
+		try {
+			await this.vfs.close();
+		} finally {
+			deleteFD(this.context, this._fd);
+			// Like Node, the descriptor is invalidated so later use fails validation
+			this._fd = -1;
+		}
 	}
 
 	/**

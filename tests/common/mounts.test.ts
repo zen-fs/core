@@ -128,6 +128,39 @@ suite('Mounts', () => {
 		fs.rmdirSync('/readonly-changes');
 	});
 
+	test('a failed flush is reported by the closing writer, not readers', async () => {
+		let failing = false;
+		class Flaky extends StoreFS {
+			public writeSync(path: string, data: Uint8Array, offset: number): number {
+				if (failing) throw withErrno('EIO');
+				return super.writeSync(path, data, offset);
+			}
+		}
+
+		const flaky = new Flaky(new InMemoryStore());
+		flaky.readySync();
+		fs.mkdirSync('/flaky');
+		fs.mount('/flaky', flaky);
+		fs.writeFileSync('/flaky/file', 'old');
+
+		failing = true;
+		const fd = fs.openSync('/flaky/file', 'r+');
+		fs.writeSync(fd, 'new');
+		assert.throws(() => fs.closeSync(fd), { code: 'EIO' });
+		assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
+		assert.equal(fs.readFileSync('/flaky/file', 'utf8'), 'new');
+		assert.equal(await fs.promises.readFile('/flaky/file', 'utf8'), 'new');
+
+		failing = false;
+		await sync();
+		const stored = new Uint8Array(3);
+		flaky.readSync('/file', stored, 0, 3);
+		assert.equal(decodeUTF8(stored), 'new');
+
+		await fs.umount('/flaky');
+		fs.rmdirSync('/flaky');
+	});
+
 	test('umountSync logs a failed background flush instead of rejecting', async () => {
 		class AsyncOnly extends StoreFS {
 			public writeSync(): never {
