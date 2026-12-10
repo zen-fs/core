@@ -115,4 +115,24 @@ suite('Attributes', () => {
 		copy.attributes.set('user.b', encodeUTF8('b'));
 		assert.deepEqual(Array.from(copy.attributes.keys()), ['user.a', 'user.b']);
 	});
+
+	test('sizes larger than 4 GiB', () => {
+		const size = 5 * 2 ** 30;
+		const large = new Inode({ size });
+		assert.equal(large.size, size);
+		assert.equal(new Inode(new Uint8Array(large.buffer, large.byteOffset, large.byteLength)).size, size);
+		assert.equal(Inode.fromJSON(large.toJSON()).size, size);
+	});
+
+	test('32-bit sizes are moved when read', () => {
+		const old = new Inode();
+		new DataView(old.buffer, old.byteOffset).setUint32(8, 1234, true);
+
+		const inode = new Inode(new Uint8Array(old.buffer, old.byteOffset, old.byteLength));
+		assert.equal(inode.size, 1234);
+		assert.equal(inode.__size_old, 0);
+
+		inode.size = 0;
+		assert.equal(new Inode(new Uint8Array(inode.buffer, inode.byteOffset, inode.byteLength)).size, 0);
+	});
 });

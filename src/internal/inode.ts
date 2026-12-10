@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { UV, withErrno, type ExceptionExtra } from 'kerium';
 import { crit, warn } from 'kerium/log';
-import { sizeof, struct, types as t } from 'memium';
+import { sizeof, struct, types as t, type Type } from 'memium';
+import { types as primitive } from 'memium/primitives';
 import { decodeUTF8, encodeUTF8, pick } from 'utilium';
 import * as c from '../constants.js';
 import { checkAccess } from '../vfs/config.js';
@@ -13,6 +14,14 @@ import type { FileSystem } from './filesystem.js';
  * @hidden
  */
 export const rootIno = 0n;
+
+/** An unsigned 64-bit integer that is a number in JS */
+const uint64Number: Type<number> = {
+	name: 'uint64',
+	size: 8,
+	get: (buffer, offset) => Number(primitive.uint64.get(buffer, offset)),
+	set: (buffer, offset, value) => primitive.uint64.set(buffer, offset, BigInt(Math.trunc(value))),
+};
 
 /** 4 KiB minus static inode data */
 const maxDynamicData = 3968;
@@ -284,7 +293,7 @@ export const _inode_fields = [
  * 2. 66 bytes. Renamed the first member from `ino` to `data` and added a separate `ino` field
  * 3. 72 bytes. Changed the ID fields from 64 to 32 bits and added `flags`.
  * 4. >= 128 bytes. Added extended attributes.
- * 5. (current) 4 KiB. Changed flags. IDs were widened to 64 bits in 3.0 without changing the layout.
+ * 5. (current) 4 KiB. Changed flags. IDs and sizes were widened to 64 bits in 3.0 without changing the layout, and 32-bit sizes are moved when read.
  * @internal @hidden
  */
 export const _inode_version = 5;
@@ -341,7 +350,13 @@ export enum InodeFlags {
 export class Inode
 	extends struct.packed('Inode', {
 		data: t.uint64,
-		size: t.uint32,
+
+		/**
+		 * The size before sizes were widened to 64 bits, which is moved to `size` when read.
+		 * @internal @hidden
+		 */
+		__size_old: t.uint32,
+
 		mode: t.uint16,
 		nlink: t.uint32,
 		uid: t.uint32,
@@ -370,12 +385,14 @@ export class Inode
 
 		rdev: t.uint32,
 
+		size: uint64Number,
+
 		/**
 		 * Padding up to 128 bytes.
 		 * This ensures there is enough room for expansion without breaking the ABI.
 		 * @internal
 		 */
-		__padding: t.uint8(44),
+		__padding: t.uint8(36),
 
 		attributes: Attributes,
 
@@ -401,6 +418,11 @@ export class Inode
 		}
 
 		Object.assign(this, init);
+
+		if (this.__size_old) {
+			this.size ||= this.__size_old;
+			this.__size_old = 0;
+		}
 
 		this.atimeMs ||= Date.now();
 		this.mtimeMs ||= Date.now();
