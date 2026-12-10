@@ -6,7 +6,7 @@ import type { V_Context } from '../context.js';
 import type { FileSystem } from '../internal/filesystem.js';
 import type { InodeLike } from '../internal/inode.js';
 
-import { Errno, Exception, UV, withErrno, type ExceptionExtra } from 'kerium';
+import { Errno, Exception, withErrno, type ExceptionExtra } from 'kerium';
 import { alert, crit, debug, err, info, notice, warn } from 'kerium/log';
 import { InMemory } from '../backends/memory.js';
 import { size_max } from '../constants.js';
@@ -208,25 +208,23 @@ export function _statfs<const T extends boolean>(fs: FileSystem, bigint?: T): T 
 }
 
 /**
- * Change the root path
+ * Changes the root to `path`, which is inside the current root.
+ * Open files stay open, and the paths of those inside the new root become relative to it.
  * @category Backends and Configuration
  */
 export function chroot(this: V_Context, path: string) {
 	const $ = contextOf(this);
 	if ($.credentials.euid !== 0) throw withErrno('EPERM', 'Can not chroot() as non-root user');
 
-	$.root ??= '/';
+	const inner = resolve('/', path);
+	if (inner == '/') return;
 
-	const newRoot = join($.root, path);
-
-	for (const handle of $.descriptors?.values() ?? []) {
-		if (!handle.path.startsWith($.root)) throw UV('EBUSY', 'chroot', handle.path);
-		(handle as any).path = handle.path.slice($.root.length);
+	for (const handle of $.descriptors.values()) {
+		if (handle.path != inner && !handle.path.startsWith(inner + '/')) continue;
+		(handle as { path: string }).path = handle.path.slice(inner.length) || '/';
 	}
 
-	if (newRoot.length < $.root.length) throw withErrno('EPERM', 'Can not chroot() outside of current root');
-
-	$.root = newRoot;
+	$.root = join($.root, inner);
 }
 
 /**

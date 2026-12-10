@@ -157,6 +157,24 @@ suite('Context', () => {
 		assert.equal(root.root, '/chroot/inner');
 	});
 
+	test('chroot stays inside the current root', () => {
+		fs.mkdirSync('/jail/jailbreak', { recursive: true });
+		const jail = bindContext({ root: '/jail' });
+		fs.chroot.call(jail, '../jailbreak');
+		assert.equal(jail.root, '/jail/jailbreak');
+	});
+
+	test('chroot keeps open files usable', () => {
+		fs.mkdirSync('/opened/inner', { recursive: true });
+		const opened = bindContext({ root: '/opened' });
+		const fd = opened.fs.openSync('/inner/file', 'w');
+
+		fs.chroot.call(opened, '/inner');
+		opened.fs.writeSync(fd, 'data');
+		opened.fs.closeSync(fd);
+		assert.equal(opened.fs.readFileSync('/file', 'utf8'), 'data');
+	});
+
 	test('umask is inherited by children', () => {
 		const parent = bindContext({ umask: 0o027 });
 		assert.equal(parent.bind({}).umask, 0o027);
