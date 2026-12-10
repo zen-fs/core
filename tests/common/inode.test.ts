@@ -135,4 +135,15 @@ suite('Attributes', () => {
 		inode.size = 0;
 		assert.equal(new Inode(new Uint8Array(inode.buffer, inode.byteOffset, inode.byteLength)).size, 0);
 	});
+	test('extended attributes survive JSON', () => {
+		const original = new Inode({ ino: 5n, mode: 0o100644, nlink: 1 });
+		original.attributes.set('user.a', encodeUTF8('value'));
+
+		const json = JSON.parse(JSON.stringify(original.toJSON()));
+		assert.deepEqual(json.attributes, { 'user.a': 'dmFsdWU=' });
+		assert.deepEqual(Inode.fromJSON(json).attributes.get('user.a'), encodeUTF8('value'));
+
+		assert.equal(new Inode().toJSON().attributes, undefined);
+		assert.equal(Inode.fromJSON({ ...json, attributes: { size: 0 } }).attributes.size, 0);
+	});
 });

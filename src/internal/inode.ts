@@ -5,6 +5,7 @@ import { sizeof, struct, types as t, type Type } from 'memium';
 import { types as primitive } from 'memium/primitives';
 import { decodeUTF8, encodeUTF8, pick } from 'utilium';
 import * as c from '../constants.js';
+import '../polyfills.js';
 import { checkAccess } from '../vfs/config.js';
 import { contextOf, type V_Context } from './contexts.js';
 import type { FileSystem } from './filesystem.js';
@@ -206,6 +207,12 @@ export class Attributes extends struct.packed('Attributes', { size: t.uint32 }) 
 	public [Symbol.iterator](): MapIterator<[string, Uint8Array]> {
 		return this.entries();
 	}
+
+	public toJSON(): Record<string, string> {
+		const json: Record<string, string> = {};
+		for (const [name, value] of this) json[name] = value.toBase64();
+		return json;
+	}
 }
 
 /**
@@ -258,9 +265,10 @@ export interface InodeLike extends InodeFields, Omit<StatsLike<number>, 'ino'> {
  * @category Internals
  * @internal
  */
-export interface InodeJSON extends Omit<InodeLike, 'ino' | 'data'> {
+export interface InodeJSON extends Omit<InodeLike, 'ino' | 'data' | 'attributes'> {
 	ino: number | string;
 	data?: number | string;
+	attributes?: Record<string, string>;
 }
 
 function idToJSON(id: bigint): number | string {
@@ -443,12 +451,16 @@ export class Inode
 			...pick(this, _inode_fields),
 			ino: idToJSON(this.ino),
 			data: idToJSON(this.data),
-			attributes: this.attributes,
+			attributes: this.attributes.size ? this.attributes.toJSON() : undefined,
 		};
 	}
 
-	public static fromJSON({ ino, data, ...rest }: InodeJSON): Inode {
-		return new Inode({ ...rest, ino: BigInt(ino), data: data === undefined ? undefined : BigInt(data) });
+	public static fromJSON({ ino, data, attributes, ...rest }: InodeJSON): Inode {
+		const inode = new Inode({ ...rest, ino: BigInt(ino), data: data === undefined ? undefined : BigInt(data) });
+		for (const [name, value] of Object.entries(attributes ?? {})) {
+			if (typeof value == 'string') inode.attributes.set(name, Uint8Array.fromBase64(value));
+		}
+		return inode;
 	}
 
 	/**

@@ -78,7 +78,7 @@ export class PortFS<T extends RPC.Channel = RPC.Channel> extends Async(FileSyste
 	}
 
 	public async createFile(path: string, options: CreationOptions): Promise<Inode> {
-		if (options instanceof Inode) options = omit(options.toJSON(), 'ino', 'data');
+		if (options instanceof Inode) options = omit(options.toJSON(), 'ino', 'data', 'attributes');
 		const result = await this.rpc('createFile', path, options);
 		return result instanceof Inode ? result : new Inode(result);
 	}
@@ -92,7 +92,7 @@ export class PortFS<T extends RPC.Channel = RPC.Channel> extends Async(FileSyste
 	}
 
 	public async mkdir(path: string, options: CreationOptions): Promise<Inode> {
-		if (options instanceof Inode) options = omit(options.toJSON(), 'ino', 'data');
+		if (options instanceof Inode) options = omit(options.toJSON(), 'ino', 'data', 'attributes');
 		const result = await this.rpc('mkdir', path, options);
 		return result instanceof Inode ? result : new Inode(result);
 	}
