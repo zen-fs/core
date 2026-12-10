@@ -22,7 +22,7 @@ export type StoreFlag =
  */
 export interface Store {
 	/**
-	 * @see FileSystem#id
+	 * @see FileSystem#type
 	 */
 	readonly type?: number;
 

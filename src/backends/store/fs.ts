@@ -437,9 +437,6 @@ export class StoreFS<T extends Store = Store> extends FileSystem {
 		return index;
 	}
 
-	/**
-	 * @todo Make rename compatible with the cache.
-	 */
 	@retry
 	public async rename(oldPath: string, newPath: string): Promise<void> {
 		await using tx = this.transaction();

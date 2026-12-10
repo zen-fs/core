@@ -625,9 +625,8 @@ export function assertCanChown($: V_Context, inode: Pick<InodeLike, 'uid' | 'gid
 }
 
 /**
+ * Sets the owner of `stats`, where `-1` or an invalid ID leaves that ID unchanged.
  * @hidden @internal
- *
- * @todo https://github.com/nodejs/node/pull/58836 support -1 for `*chown`
  */
 export function _chown(stats: Partial<InodeLike>, uid: number, gid: number): boolean {
 	let valid = true;
