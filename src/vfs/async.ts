@@ -7,7 +7,7 @@ import { rethrow, setUVMessage, UV, type Exception, type ExceptionExtra } from '
 import { decodeUTF8 } from 'utilium';
 import * as constants from '../constants.js';
 import { applyUmask, contextOf } from '../internal/contexts.js';
-import { assertRemovable, assertSearchable, hasAccess, isDirectory, isSymbolicLink, type InodeLike } from '../internal/inode.js';
+import { assertRemovable, assertSearchable, assertWritable, hasAccess, isDirectory, isSymbolicLink, type InodeLike } from '../internal/inode.js';
 import { basename, dirname, join, parse, resolve as resolvePath } from '../path.js';
 import { absolute, hasParentReference, normalizeMode, normalizePath, normalizeTime } from '../utils.js';
 import { checkAccess, resolveFullWalk } from './config.js';
@@ -171,6 +171,7 @@ export async function open($: V_Context, path: PathLike, opt: OpenOptions): Prom
 
 	if (!stats) {
 		if (!(flag & constants.O_CREAT)) throw UV('ENOENT', $ex);
+		assertWritable(fs, undefined, $ex);
 
 		// Create the file
 		const parentPath = dirname(resolved);
@@ -201,6 +202,7 @@ export async function open($: V_Context, path: PathLike, opt: OpenOptions): Prom
 		}
 	}
 
+	if (flag & (constants.O_WRONLY | constants.O_RDWR | constants.O_TRUNC)) assertWritable(fs, stats, $ex);
 	if (checkAccess && !hasAccess($, stats, flags.toMode(flag))) throw UV('EACCES', $ex);
 	if (flag & constants.O_EXCL) throw UV('EEXIST', $ex);
 	if (!opt.allowDirectory && isDirectory(stats)) throw UV('EISDIR', 'open', path);

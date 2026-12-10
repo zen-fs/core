@@ -9,7 +9,7 @@ import { decodeUTF8 } from 'utilium';
 import * as constants from '../constants.js';
 import { applyUmask, contextOf } from '../internal/contexts.js';
 import { wrap } from '../internal/error.js';
-import { assertRemovable, assertSearchable, hasAccess, isDirectory, isSymbolicLink } from '../internal/inode.js';
+import { assertRemovable, assertSearchable, assertWritable, hasAccess, isDirectory, isSymbolicLink } from '../internal/inode.js';
 import { basename, dirname, join, parse, resolve as resolvePath } from '../path.js';
 import { absolute, hasParentReference, normalizeMode, normalizePath, normalizeTime } from '../utils.js';
 import { cacheOf } from './vcache.js';
@@ -185,6 +185,7 @@ export function open($: V_Context, path: PathLike, opt: OpenOptions): Handle {
 		if (!(flag & constants.O_CREAT)) {
 			throw UV('ENOENT', 'open', path);
 		}
+		assertWritable(fs, undefined, { syscall: 'open', path });
 		// Create the file
 		const parentPath = dirname(resolved);
 		const parentStats = cache.statSync(parentPath, { syscall: 'open', path });
@@ -213,6 +214,8 @@ export function open($: V_Context, path: PathLike, opt: OpenOptions): Handle {
 
 		return new Handle($, path, resolved, flag, cache.ref(resolved, inode));
 	}
+
+	if (flag & (constants.O_WRONLY | constants.O_RDWR | constants.O_TRUNC)) assertWritable(fs, stats, { syscall: 'open', path });
 
 	if (checkAccess && !hasAccess($, stats, flags.toMode(flag))) {
 		throw UV('EACCES', 'open', path);

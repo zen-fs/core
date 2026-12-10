@@ -98,6 +98,36 @@ suite('Mounts', () => {
 		fs.rmdirSync('/readonly-sync');
 	});
 
+	test('changes to read-only file systems fail at once', async () => {
+		class ReadonlyMemory extends Readonly(StoreFS) {}
+
+		const store = new InMemoryStore();
+		const writable = new StoreFS(store);
+		writable.checkRootSync();
+		writable.createFileSync('/file', { mode: 0o644, uid: 0, gid: 0 });
+		writable.writeSync('/file', new TextEncoder().encode('data'), 0);
+		const readonly = new ReadonlyMemory(store);
+		readonly.readySync();
+		fs.mkdirSync('/readonly-changes');
+		fs.mount('/readonly-changes', readonly);
+
+		const path = '/readonly-changes/file';
+		assert.throws(() => fs.writeFileSync(path, 'changed'), { code: 'EROFS' });
+		assert.throws(() => fs.openSync(path, 'r+'), { code: 'EROFS' });
+		assert.throws(() => fs.openSync('/readonly-changes/new', 'w'), { code: 'EROFS' });
+		assert.throws(() => fs.truncateSync(path), { code: 'EROFS' });
+		assert.throws(() => fs.chmodSync(path, 0o600), { code: 'EROFS' });
+		assert.throws(() => fs.utimesSync(path, 1, 1), { code: 'EROFS' });
+		await assert.rejects(fs.promises.appendFile(path, 'changed'), { code: 'EROFS' });
+		await assert.rejects(fs.promises.chown(path, 1, 1), { code: 'EROFS' });
+
+		assert.equal(fs.readFileSync(path, 'utf8'), 'data');
+		assert.equal(fs.statSync(path).mode, fs.constants.S_IFREG | 0o644);
+
+		await fs.umount('/readonly-changes');
+		fs.rmdirSync('/readonly-changes');
+	});
+
 	test('umountSync logs a failed background flush instead of rejecting', async () => {
 		class AsyncOnly extends StoreFS {
 			public writeSync(): never {

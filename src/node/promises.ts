@@ -572,7 +572,7 @@ export class FileHandle implements promises.FileHandle {
 		validateFD(this._fd);
 		if (this.vfs.isClosed) throw UV('EBADF', 'createWriteStream', this.vfs.path);
 		if (this.vfs.inode.flags! & InodeFlags.Immutable) throw UV('EPERM', 'createWriteStream', this.vfs.path);
-		if (this.vfs.fs.attributes.has('readonly')) throw UV('EROFS', 'createWriteStream', this.vfs.path);
+		this.vfs.assertWritable('createWriteStream', true);
 		return new WriteStream(options, this);
 	}
 
@@ -662,7 +662,7 @@ export class FileHandle implements promises.FileHandle {
 	public writer(options: promises.WriterOptions = {}): Writer {
 		if (this.vfs.isClosed) throw UV('EBADF', 'write', this.vfs.path);
 		if (this.vfs.inode.flags! & InodeFlags.Immutable) throw UV('EPERM', 'write', this.vfs.path);
-		if (this.vfs.fs.attributes.has('readonly')) throw UV('EROFS', 'write', this.vfs.path);
+		this.vfs.assertWritable('write', true);
 
 		const { autoClose, start, limit } = options;
 

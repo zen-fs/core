@@ -55,10 +55,8 @@ export interface FileSystemAttributes {
 	no_cache: void;
 
 	/**
-	 * If set, the file system should not be written to.
-	 * This should be set for read-only file systems.
-	 * Note this does NOT trigger EROFS errors;
-	 * writes will silently be dropped.
+	 * The file system is read-only.
+	 * Changes through the VFS throw `EROFS`, except to the data of devices, and access times are not written.
 	 */
 	no_write: void;
 

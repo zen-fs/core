@@ -6,6 +6,7 @@ import { decodeUTF8, encodeUTF8, pick } from 'utilium';
 import * as c from '../constants.js';
 import { checkAccess } from '../vfs/config.js';
 import { contextOf, type V_Context } from './contexts.js';
+import type { FileSystem } from './filesystem.js';
 
 /**
  * Root inode
@@ -551,6 +552,16 @@ export function assertRemovable(
 
 	const { euid } = contextOf($).credentials;
 	if (parent.mode & c.S_ISVTX && euid !== 0 && euid !== entry.uid && euid !== parent.uid) throw UV('EPERM', extra);
+}
+
+/**
+ * Throws `EROFS` if `fs` is read-only, unless the change is to the data of `inode` and it is a device
+ * @internal
+ */
+export function assertWritable(fs: FileSystem, inode: Pick<InodeLike, 'mode'> | undefined, extra?: ExceptionExtra): void {
+	if (!fs.attributes.has('no_write')) return;
+	if (inode && (isCharacterDevice(inode) || isBlockDevice(inode))) return;
+	throw UV('EROFS', extra);
 }
 
 /**

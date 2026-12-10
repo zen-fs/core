@@ -4,7 +4,17 @@ import * as c from '../constants.js';
 import type { V_Context } from '../context.js';
 import { contextOf } from '../internal/contexts.js';
 import type { FileSystem, StreamOptions } from '../internal/filesystem.js';
-import { _chmod, _chown, assertCanChown, assertOwner, InodeFlags, isBlockDevice, isCharacterDevice, type InodeLike } from '../internal/inode.js';
+import {
+	_chmod,
+	_chown,
+	assertCanChown,
+	assertOwner,
+	assertWritable,
+	InodeFlags,
+	isBlockDevice,
+	isCharacterDevice,
+	type InodeLike,
+} from '../internal/inode.js';
 import '../polyfills.js';
 import { validateFD } from '../utils.js';
 import { cacheOf } from './vcache.js';
@@ -89,6 +99,14 @@ export class Handle {
 		return !!(this.flag & c.O_SYNC || this.inode.flags! & InodeFlags.Sync || this.fs.attributes.has('sync'));
 	}
 
+	/**
+	 * Throws `EROFS` if the file system is read-only, where only the data of devices can be changed.
+	 * @internal
+	 */
+	public assertWritable(syscall: string, data?: boolean): void {
+		assertWritable(this.fs, data ? this.inode : undefined, { syscall, path: this.path });
+	}
+
 	public [Symbol.dispose](): void {
 		this.closeSync();
 	}
@@ -131,7 +149,7 @@ export class Handle {
 		if (length < 0) throw UV('EINVAL', 'truncate', this.path);
 		if (this.closed) throw UV('EBADF', 'truncate', this.path);
 		if (!(this.flag & c.O_WRONLY || this.flag & c.O_RDWR)) throw UV('EBADF', 'truncate', this.path);
-		if (this.fs.attributes.has('readonly')) throw UV('EROFS', 'truncate', this.path);
+		this.assertWritable('truncate', true);
 		if (this.inode.flags! & InodeFlags.Immutable) throw UV('EPERM', 'truncate', this.path);
 
 		using _ = this.vnode.lockSync('rw');
@@ -152,7 +170,7 @@ export class Handle {
 	public writeSync(buffer: Uint8Array, offset: number = 0, length: number = buffer.byteLength - offset, position?: number | null): number {
 		if (this.closed) throw UV('EBADF', 'write', this.path);
 		if (!(this.flag & c.O_WRONLY || this.flag & c.O_RDWR)) throw UV('EBADF', 'write', this.path);
-		if (this.fs.attributes.has('readonly')) throw UV('EROFS', 'write', this.path);
+		this.assertWritable('write', true);
 		if (this.inode.flags! & InodeFlags.Immutable) throw UV('EPERM', 'write', this.path);
 
 		using _ = this.vnode.lockSync('rw');
@@ -201,6 +219,7 @@ export class Handle {
 
 	public chmodSync(mode: number): void {
 		if (this.closed) throw UV('EBADF', 'chmod', this.path);
+		this.assertWritable('chmod');
 		assertOwner(this.context, this.inode, { syscall: 'chmod', path: this.path });
 		using _ = this.vnode.lockSync('rw');
 		this.vnode.metadataDirty = true;
@@ -210,6 +229,7 @@ export class Handle {
 
 	public chownSync(uid: number, gid: number): void {
 		if (this.closed) throw UV('EBADF', 'chown', this.path);
+		this.assertWritable('chown');
 		assertCanChown(this.context, this.inode, uid, gid, { syscall: 'chown', path: this.path });
 		using _ = this.vnode.lockSync('rw');
 		this.vnode.metadataDirty = true;
@@ -222,6 +242,7 @@ export class Handle {
 	 */
 	public utimesSync(atime: number, mtime: number): void {
 		if (this.closed) throw UV('EBADF', 'utimes', this.path);
+		this.assertWritable('utimes');
 		assertOwner(this.context, this.inode, { syscall: 'utimes', path: this.path });
 
 		using _ = this.vnode.lockSync('rw');
@@ -279,7 +300,7 @@ export class Handle {
 		if (length < 0) throw UV('EINVAL', 'truncate', this.path);
 		if (this.closed) throw UV('EBADF', 'truncate', this.path);
 		if (!(this.flag & c.O_WRONLY || this.flag & c.O_RDWR)) throw UV('EBADF', 'truncate', this.path);
-		if (this.fs.attributes.has('readonly')) throw UV('EROFS', 'truncate', this.path);
+		this.assertWritable('truncate', true);
 		if (this.inode.flags! & InodeFlags.Immutable) throw UV('EPERM', 'truncate', this.path);
 
 		using _ = await this.vnode.lock('rw');
@@ -305,7 +326,7 @@ export class Handle {
 	): Promise<number> {
 		if (this.closed) throw UV('EBADF', 'write', this.path);
 		if (!(this.flag & c.O_WRONLY || this.flag & c.O_RDWR)) throw UV('EBADF', 'write', this.path);
-		if (this.fs.attributes.has('readonly')) throw UV('EROFS', 'write', this.path);
+		this.assertWritable('write', true);
 		if (this.inode.flags! & InodeFlags.Immutable) throw UV('EPERM', 'write', this.path);
 
 		using _ = await this.vnode.lock('rw');
@@ -359,6 +380,7 @@ export class Handle {
 
 	public async chmod(mode: number): Promise<void> {
 		if (this.closed) throw UV('EBADF', 'chmod', this.path);
+		this.assertWritable('chmod');
 		assertOwner(this.context, this.inode, { syscall: 'chmod', path: this.path });
 		using _ = await this.vnode.lock('rw');
 		this.vnode.metadataDirty = true;
@@ -368,6 +390,7 @@ export class Handle {
 
 	public async chown(uid: number, gid: number): Promise<void> {
 		if (this.closed) throw UV('EBADF', 'chown', this.path);
+		this.assertWritable('chown');
 		assertCanChown(this.context, this.inode, uid, gid, { syscall: 'chown', path: this.path });
 		using _ = await this.vnode.lock('rw');
 		this.vnode.metadataDirty = true;
@@ -380,6 +403,7 @@ export class Handle {
 	 */
 	public async utimes(atime: number, mtime: number): Promise<void> {
 		if (this.closed) throw UV('EBADF', 'utimes', this.path);
+		this.assertWritable('utimes');
 		assertOwner(this.context, this.inode, { syscall: 'utimes', path: this.path });
 
 		using _ = await this.vnode.lock('rw');
@@ -427,7 +451,7 @@ export class Handle {
 	public streamWrite(options: StreamOptions): WritableStream {
 		if (this.closed) throw UV('EBADF', 'write', this.path);
 		if (this.inode.flags! & InodeFlags.Immutable) throw UV('EPERM', 'write', this.path);
-		if (this.fs.attributes.has('readonly')) throw UV('EROFS', 'write', this.path);
+		this.assertWritable('write', true);
 
 		const handle = this;
 		const { vnode } = this;
