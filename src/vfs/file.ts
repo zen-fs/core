@@ -108,6 +108,16 @@ export class Handle {
 		assertWritable(this.fs, data ? this.inode : undefined, { syscall, path: this.path });
 	}
 
+	/**
+	 * Changes the type of the file, which is how special files like symbolic links are created.
+	 * @internal
+	 */
+	public _setType(type: number): void {
+		if (this.closed) throw UV('EBADF', 'chmod', this.path);
+		this.vnode.metadataDirty = true;
+		this.inode.mode = (this.inode.mode & ~c.S_IFMT) | (type & c.S_IFMT);
+	}
+
 	public [Symbol.dispose](): void {
 		this.closeSync();
 	}
@@ -239,7 +249,7 @@ export class Handle {
 		using _ = this.vnode.lockSync('rw');
 		this.vnode.metadataDirty = true;
 		_chmod(this.context, this.inode, mode);
-		if (this._isSync || mode > c.S_IFMT) this.vnode.syncSync();
+		if (this._isSync) this.vnode.syncSync();
 	}
 
 	public chownSync(uid: number, gid: number): void {
@@ -405,7 +415,7 @@ export class Handle {
 		using _ = await this.vnode.lock('rw');
 		this.vnode.metadataDirty = true;
 		_chmod(this.context, this.inode, mode);
-		if (this._isSync || mode > c.S_IFMT) await this.vnode.sync();
+		if (this._isSync) await this.vnode.sync();
 	}
 
 	public async chown(uid: number, gid: number): Promise<void> {

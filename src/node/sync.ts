@@ -507,7 +507,8 @@ export function symlinkSync(this: V_Context, target: fs.PathLike, path: fs.PathL
 	try {
 		using file = _sync.open(this, path, { flag: 'wx', mode: 0o644, preserveSymlinks: true });
 		file.writeSync(encodeUTF8(target));
-		file.chmodSync(constants.S_IFLNK | 0o777);
+		file._setType(constants.S_IFLNK);
+		file.chmodSync(0o777);
 	} catch (error) {
 		throw setUVMessage(Object.assign(error as Exception, { syscall: 'symlink', path: target, dest: path }));
 	}

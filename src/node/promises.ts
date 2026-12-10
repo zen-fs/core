@@ -1070,7 +1070,8 @@ export async function symlink(
 		await using handle = await _async.open(this, path, { flag: 'wx', mode: 0o644, preserveSymlinks: true });
 		const encoded = encodeUTF8(target);
 		await handle.write(encoded, 0, encoded.length, 0);
-		await handle.chmod(constants.S_IFLNK | 0o777);
+		handle._setType(constants.S_IFLNK);
+		await handle.chmod(0o777);
 	} catch (error) {
 		throw setUVMessage(Object.assign(error as Exception, { syscall: 'symlink', path: target, dest: path }));
 	}

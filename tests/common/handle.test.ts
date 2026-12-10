@@ -45,6 +45,14 @@ suite('FileHandle', () => {
 		assert(stats.mode & constants.S_IWUSR);
 	});
 
+	test('chmod ignores file type bits', async () => {
+		await handle.chmod(constants.S_IFDIR | 0o755);
+		assert.equal((await handle.stat()).mode, constants.S_IFREG | 0o755);
+
+		await promises.chmod('./test.txt', constants.S_IFLNK | 0o600);
+		assert.equal((await promises.lstat('./test.txt')).mode, constants.S_IFREG | 0o600);
+	});
+
 	test('chown', async () => {
 		await handle.chown(1234, 5678);
 		const stats = await handle.stat();

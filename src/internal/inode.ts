@@ -647,11 +647,12 @@ export function _chown(stats: Partial<InodeLike>, uid: number, gid: number): boo
 }
 
 /**
+ * Changes the permission bits of `inode`, ignoring any file type bits in `mode` like Linux.
  * @hidden @internal
  */
 export function _chmod($: V_Context, inode: Pick<InodeLike, 'mode' | 'gid'>, mode: number): void {
 	const { euid, egid, groups } = contextOf($).credentials;
 	if (checkAccess && euid !== 0 && egid !== inode.gid && !groups.includes(inode.gid)) mode &= ~c.S_ISGID;
 
-	inode.mode = (inode.mode & (mode > c.S_IFMT ? ~c.S_IFMT : c.S_IFMT)) | mode;
+	inode.mode = (inode.mode & c.S_IFMT) | (mode & 0o7777);
 }
