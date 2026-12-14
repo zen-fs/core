@@ -724,13 +724,13 @@ function fileStream<T>(
  * @returns A ReadStream object for interacting with the file's contents.
  */
 export function createReadStream(this: V_Context, path: fs.PathLike, options?: BufferEncoding | ReadStreamOptions): ReadStream {
-	const streamOptions = typeof options == 'object' ? options : { encoding: options };
+	const streamOptions = typeof options == 'string' ? { encoding: options } : (options ?? {});
 	return fileStream(
 		this,
 		path,
 		'r',
 		streamOptions,
-		handle => new ReadStream({ ...streamOptions, signal: streamOptions?.signal ?? undefined }, handle),
+		handle => new ReadStream({ ...streamOptions, signal: streamOptions.signal ?? undefined }, handle),
 	);
 }
 createReadStream satisfies Omit<typeof fs.createReadStream, '__promisify__'>;
@@ -743,7 +743,7 @@ createReadStream satisfies Omit<typeof fs.createReadStream, '__promisify__'>;
  * @returns A WriteStream object for writing to the file.
  */
 export function createWriteStream(this: V_Context, path: fs.PathLike, options?: BufferEncoding | WriteStreamOptions): WriteStream {
-	const streamOptions = typeof options == 'object' ? options : { encoding: options };
+	const streamOptions = typeof options == 'string' ? { encoding: options } : (options ?? {});
 	return fileStream(this, path, 'w', streamOptions, handle => new WriteStream(streamOptions, handle));
 }
 createWriteStream satisfies Omit<typeof fs.createWriteStream, '__promisify__'>;
