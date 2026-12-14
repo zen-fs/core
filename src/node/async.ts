@@ -683,25 +683,37 @@ export function watch(
 }
 watch satisfies Omit<typeof fs.watch, '__promisify__'>;
 
+type StreamHandle = promises.FileHandle | OperationsHandle | Promise<promises.FileHandle | OperationsHandle>;
+
 /**
- * Resolves the handle a file stream uses: the `fd` option if given, otherwise `path` opened with the `flags` option.
+ * Creates a file stream over the `fd` option if given, otherwise over `path` opened with the `flags` option.
+ * A file opened here is closed if the stream can not be created.
  */
-function streamHandle(
+function fileStream<T>(
 	context: V_Context,
 	path: fs.PathLike,
 	defaultFlags: string,
 	options: ReadStreamOptions | WriteStreamOptions,
-): promises.FileHandle | OperationsHandle | Promise<promises.FileHandle | OperationsHandle> {
+	create: (handle: StreamHandle) => T,
+): T {
 	const { fd } = options;
 	if (fd == null) parseFileMode(options.mode, 'options.mode', 0o666);
 	const operations = options.fs as StreamOperations | undefined;
+
+	let handle: StreamHandle;
 	if (operations) {
 		validateOperations(operations, defaultFlags == 'r' ? 'read' : 'write', options);
-		return OperationsHandle.open(operations, path, fd, options.flags ?? defaultFlags, options.mode ?? 0o666);
+		handle = OperationsHandle.open(operations, path, fd, options.flags ?? defaultFlags, options.mode ?? 0o666);
+	} else if (typeof fd == 'number') handle = new promises.FileHandle(context, fd);
+	else if (fd != null) handle = fd as promises.FileHandle;
+	else handle = promises.open.call(context, path, options.flags ?? defaultFlags, options.mode);
+
+	try {
+		return create(handle);
+	} catch (error) {
+		if (handle instanceof Promise) handle.then(opened => opened.close()).catch(nop);
+		throw error;
 	}
-	if (typeof fd == 'number') return new promises.FileHandle(context, fd);
-	if (fd != null) return fd as promises.FileHandle;
-	return promises.open.call(context, path, options.flags ?? defaultFlags, options.mode);
 }
 
 /**
@@ -712,8 +724,14 @@ function streamHandle(
  * @returns A ReadStream object for interacting with the file's contents.
  */
 export function createReadStream(this: V_Context, path: fs.PathLike, options?: BufferEncoding | ReadStreamOptions): ReadStream {
-	options = typeof options == 'object' ? options : { encoding: options };
-	return new ReadStream({ ...options, signal: options?.signal ?? undefined }, streamHandle(this, path, 'r', options));
+	const streamOptions = typeof options == 'object' ? options : { encoding: options };
+	return fileStream(
+		this,
+		path,
+		'r',
+		streamOptions,
+		handle => new ReadStream({ ...streamOptions, signal: streamOptions?.signal ?? undefined }, handle),
+	);
 }
 createReadStream satisfies Omit<typeof fs.createReadStream, '__promisify__'>;
 
@@ -725,8 +743,8 @@ createReadStream satisfies Omit<typeof fs.createReadStream, '__promisify__'>;
  * @returns A WriteStream object for writing to the file.
  */
 export function createWriteStream(this: V_Context, path: fs.PathLike, options?: BufferEncoding | WriteStreamOptions): WriteStream {
-	options = typeof options == 'object' ? options : { encoding: options };
-	return new WriteStream(options, streamHandle(this, path, 'w', options));
+	const streamOptions = typeof options == 'object' ? options : { encoding: options };
+	return fileStream(this, path, 'w', streamOptions, handle => new WriteStream(streamOptions, handle));
 }
 createWriteStream satisfies Omit<typeof fs.createWriteStream, '__promisify__'>;
 

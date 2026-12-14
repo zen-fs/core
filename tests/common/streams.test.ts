@@ -1,10 +1,37 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-import { fs } from '@zenfs/core';
+import { defaultContext, fs } from '@zenfs/core';
 import { getDefaultHighWaterMark, setDefaultHighWaterMark } from '@zenfs/streams';
 import assert from 'node:assert/strict';
 import { suite, test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 
 suite('Streams', () => {
+	test('Failed stream creation closes the file it opened', async () => {
+		fs.writeFileSync('/failed.txt', 'data');
+		const descriptors = defaultContext.descriptors.size;
+
+		assert.throws(() => fs.createReadStream('/failed.txt', { highWaterMark: -1 }), { code: 'ERR_INVALID_ARG_VALUE' });
+		assert.throws(() => fs.createReadStream('/failed.txt', { start: 5, end: 2 }), { code: 'ERR_OUT_OF_RANGE' });
+		assert.throws(() => fs.createWriteStream('/failed.txt', { start: -1 }), { code: 'ERR_OUT_OF_RANGE' });
+		assert.throws(() => fs.createWriteStream('/failed.txt', { encoding: 'buffer' as BufferEncoding }), { code: 'ERR_UNKNOWN_ENCODING' });
+
+		let closed = 0;
+		const operations = {
+			open: fs.open,
+			read: fs.read,
+			close(fd: number, callback: (error: NodeJS.ErrnoException | null) => void) {
+				closed++;
+				fs.close(fd, callback);
+			},
+		};
+		assert.throws(() => fs.createReadStream('/failed.txt', { fs: operations, highWaterMark: -1 }), { code: 'ERR_INVALID_ARG_VALUE' });
+
+		await setImmediate();
+		assert.equal(closed, 1);
+		assert.equal(defaultContext.descriptors.size, descriptors);
+		fs.unlinkSync('/failed.txt');
+	});
+
 	test('createReadStream reads in chunks of the default highWaterMark', async () => {
 		fs.writeFileSync('/hwm.bin', new Uint8Array(10_000));
 		const previous = getDefaultHighWaterMark(false);

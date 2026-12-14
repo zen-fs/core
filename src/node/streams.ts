@@ -6,6 +6,7 @@ import type { Callback } from '../utils.js';
 import type { FileHandle } from './promises.js';
 
 import { eos } from '@zenfs/streams/end-of-stream';
+import { ERR_UNKNOWN_ENCODING } from '@zenfs/streams/errors';
 import { Readable } from '@zenfs/streams/readable';
 import { Writable } from '@zenfs/streams/writable';
 import { Errno, Exception, UV } from 'kerium';
@@ -281,6 +282,7 @@ export class WriteStream extends Writable implements fs.WriteStream {
 
 	public constructor(opts: CreateWriteStreamOptions = {}, handleOrPromise: FileHandle | OperationsHandle | Promise<FileHandle | OperationsHandle>) {
 		if (opts.start !== undefined) validateInt(opts.start, 'start', 0);
+		if ((opts.encoding as string) === 'buffer') throw new ERR_UNKNOWN_ENCODING(opts.encoding);
 		super({ ...opts, decodeStrings: true, autoDestroy: opts.autoClose ?? true });
 		if (opts.encoding) this.setDefaultEncoding(opts.encoding);
 
