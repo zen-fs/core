@@ -188,6 +188,10 @@ export class ReadStream extends Readable implements fs.ReadStream {
 	public pending = true;
 	/** The file descriptor, or `null` before the file is opened and after it is closed */
 	public fd: number | null = null;
+	/** The byte offset the stream started reading from, or `undefined` if it reads from the current file position */
+	public start?: number;
+	/** The byte offset the stream stops reading at (inclusive) */
+	public end: number;
 	private _path = '<unknown>';
 	private _bytesRead = 0;
 	private reader?: ReadableStreamDefaultReader<Uint8Array>;
@@ -201,6 +205,8 @@ export class ReadStream extends Readable implements fs.ReadStream {
 			if (opts.start !== undefined && opts.start > opts.end) throw outOfRange('start', `<= "end" (here: ${opts.end})`, opts.start);
 		}
 		super({ ...opts, encoding: opts.encoding ?? undefined, autoDestroy: opts.autoClose ?? true });
+		this.start = opts.start;
+		this.end = opts.end ?? Infinity;
 
 		this.ready = Promise.resolve(handleOrPromise)
 			.then(handle => {
