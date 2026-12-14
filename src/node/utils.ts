@@ -151,6 +151,20 @@ export function isIterableData(data: unknown): data is Iterable<string | ArrayBu
 }
 
 /**
+ * Throws like Node's `validateInteger` unless `value` is an integer from `min` to `max`.
+ */
+export function validateInt(
+	value: unknown,
+	name: string,
+	min: number = Number.MIN_SAFE_INTEGER,
+	max: number = Number.MAX_SAFE_INTEGER,
+): asserts value is number {
+	validateType(value, name, 'number');
+	if (!Number.isInteger(value)) throw outOfRange(name, 'an integer', value);
+	if (value < min || value > max) throw outOfRange(name, `>= ${min} && <= ${max}`, value);
+}
+
+/**
  * Throws Node's `ERR_OUT_OF_RANGE` unless `maxDepth` is `Infinity` or a non-negative integer.
  */
 export function validateMaxDepth(maxDepth: number): void {

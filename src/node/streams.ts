@@ -10,7 +10,7 @@ import { Readable } from '@zenfs/streams/readable';
 import { Writable } from '@zenfs/streams/writable';
 import { Errno, Exception, UV } from 'kerium';
 import { warn } from 'kerium/log';
-import { validateType } from './utils.js';
+import { outOfRange, validateInt, validateType } from './utils.js';
 
 export type { ReadStreamOptions, WriteStreamOptions } from 'node:fs';
 
@@ -194,6 +194,11 @@ export class ReadStream extends Readable implements fs.ReadStream {
 	private ready: Promise<void>;
 
 	public constructor(opts: CreateReadStreamOptions = {}, handleOrPromise: FileHandle | OperationsHandle | Promise<FileHandle | OperationsHandle>) {
+		if (opts.start !== undefined) validateInt(opts.start, 'start', 0);
+		if (opts.end !== undefined && opts.end !== Infinity) {
+			validateInt(opts.end, 'end', 0);
+			if (opts.start !== undefined && opts.start > opts.end) throw outOfRange('start', `<= "end" (here: ${opts.end})`, opts.start);
+		}
 		super({ ...opts, encoding: opts.encoding ?? undefined, autoDestroy: opts.autoClose ?? true });
 
 		this.ready = Promise.resolve(handleOrPromise)
@@ -275,6 +280,7 @@ export class WriteStream extends Writable implements fs.WriteStream {
 	private ready: Promise<unknown>;
 
 	public constructor(opts: CreateWriteStreamOptions = {}, handleOrPromise: FileHandle | OperationsHandle | Promise<FileHandle | OperationsHandle>) {
+		if (opts.start !== undefined) validateInt(opts.start, 'start', 0);
 		super({ ...opts, decodeStrings: true, autoDestroy: opts.autoClose ?? true });
 		if (opts.encoding) this.setDefaultEncoding(opts.encoding);
 
