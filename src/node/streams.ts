@@ -275,7 +275,8 @@ export class WriteStream extends Writable implements fs.WriteStream {
 	private ready: Promise<unknown>;
 
 	public constructor(opts: CreateWriteStreamOptions = {}, handleOrPromise: FileHandle | OperationsHandle | Promise<FileHandle | OperationsHandle>) {
-		super({ ...opts, autoDestroy: opts.autoClose ?? true });
+		super({ ...opts, decodeStrings: true, autoDestroy: opts.autoClose ?? true });
+		if (opts.encoding) this.setDefaultEncoding(opts.encoding);
 
 		this.ready = Promise.resolve(handleOrPromise)
 			.then(handle => {
