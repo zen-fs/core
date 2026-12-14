@@ -3456,5 +3456,29 @@
 		"version": "3.0.0",
 		"commits": ["e6b8d352"],
 		"date": "2026-12-08"
+	},
+	"#66969": {
+		"status": "ignored",
+		"reason": "permission-model",
+		"note": "Permission error message",
+		"date": "2026-12-14"
+	},
+	"#67583": {
+		"status": "ignored",
+		"reason": "native",
+		"note": "Replaces a native assertion for buffers with a spoofed byteLength; ZenFS already throws a RangeError",
+		"date": "2026-12-14"
+	},
+	"#68095": {
+		"status": "ignored",
+		"reason": "internal",
+		"note": "Removes an unused binding flag",
+		"date": "2026-12-14"
+	},
+	"#68096": {
+		"status": "resolved",
+		"version": "3.0.1",
+		"commits": ["76bd5fe2"],
+		"date": "2026-12-14"
 	}
 }
