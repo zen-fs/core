@@ -382,7 +382,7 @@ export class FileHandle implements promises.FileHandle {
 	 * Read file data using a `ReadableStream`.
 	 * The handle is closed when the stream ends or is cancelled if `autoClose` is set.
 	 */
-	public readableWebStream(options: StreamOptions = {}): NodeReadableStream<Uint8Array> {
+	public readableWebStream(options: StreamOptions = {}): NodeReadableStream<Uint8Array<ArrayBuffer>> {
 		if (this.vfs.isClosed) throw UV('EBADF', 'readableWebStream', this.vfs.path);
 		const stream = this.vfs.streamRead(options);
 		if (!options.autoClose) return stream;
