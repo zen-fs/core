@@ -3,7 +3,9 @@ import { withErrno, type Exception } from 'kerium';
 import type * as fs from 'node:fs';
 import type { OptionalTuple } from 'utilium';
 import { contextOf, type V_Context } from './internal/contexts.js';
+import { UTIME_NOW, UTIME_OMIT } from './constants.js';
 import { invalidArgumentType, outOfRange, validateTime } from './node/utils.js';
+import type { FileTime } from './node/types.js';
 import type { AbsolutePath } from './path.js';
 
 export type Callback<Args extends unknown[] = [], NoError = null> = (e: Exception | NoError, ...args: OptionalTuple<Args>) => unknown;
@@ -47,11 +49,14 @@ export function validateFD(fd: unknown): asserts fd is number {
 /**
  * Normalizes a time to milliseconds since the epoch.
  * Note numbers and numeric strings are seconds, like Node's `toUnixTimestamp`.
- * @returns `undefined` for an invalid `Date`, which leaves the time unchanged
+ * @returns `undefined` if the time should be left unchanged, which includes invalid `Date`s
  * @internal
  */
-export function normalizeTime(time: fs.TimeLike, name?: string): number | undefined {
+export function normalizeTime(time: FileTime, name?: string): number | undefined {
 	validateTime(time, name);
+
+	if (time === UTIME_NOW) return Date.now();
+	if (time === UTIME_OMIT) return;
 
 	// Dates are already in milliseconds
 	if (time instanceof Date) return isNaN(time.getTime()) ? undefined : time.getTime();

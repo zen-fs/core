@@ -40,6 +40,9 @@ type StreamStatics = Exclude<keyof typeof Stream, 'prototype'>;
 /** Helper union @hidden */
 export type GlobOptionsU = fs.GlobOptionsWithFileTypes | fs.GlobOptionsWithoutFileTypes | fs.GlobOptions;
 
+/** A time to set, where symbols are `UTIME_NOW` and `UTIME_OMIT` */
+export type FileTime = fs.TimeLike | symbol;
+
 declare module 'node:fs' {
 	interface StatOptions {
 		/** Aborts asynchronous `stat` and `lstat` calls */

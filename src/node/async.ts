@@ -8,7 +8,7 @@ import type { Callback } from '../utils.js';
 import type { FileContents } from '../vfs/shared.js';
 import type { Dir, Dirent } from './dir.js';
 import type { Stats } from './stats.js';
-import type { GlobOptionsU } from './types.js';
+import type { FileTime, GlobOptionsU } from './types.js';
 
 import { Buffer } from 'buffer';
 import { UV, type Exception } from 'kerium';
@@ -448,7 +448,7 @@ fchmod satisfies Omit<typeof fs.fchmod, '__promisify__'>;
 /**
  * Change the file timestamps of a file referenced by the supplied file descriptor.
  */
-export function futimes(this: V_Context, fd: number, atime: number | Date, mtime: number | Date, cb: Callback = nop): void {
+export function futimes(this: V_Context, fd: number, atime: FileTime, mtime: FileTime, cb: Callback = nop): void {
 	validateTime(atime, 'atime');
 	validateTime(mtime, 'mtime');
 	new promises.FileHandle(this, fd).utimes(atime, mtime).then(() => cb(null), cb);
@@ -568,7 +568,7 @@ lchmod satisfies Omit<typeof fs.lchmod, '__promisify__'>;
 /**
  * Change file timestamps of the file referenced by the supplied path.
  */
-export function utimes(this: V_Context, path: fs.PathLike, atime: number | Date, mtime: number | Date, cb: Callback = nop): void {
+export function utimes(this: V_Context, path: fs.PathLike, atime: FileTime, mtime: FileTime, cb: Callback = nop): void {
 	validateTime(atime);
 	validateTime(mtime);
 	promises.utimes.call(this, path, atime, mtime).then(() => cb(null), cb);
@@ -578,7 +578,7 @@ utimes satisfies Omit<typeof fs.utimes, '__promisify__'>;
 /**
  * Change file timestamps of the file referenced by the supplied path.
  */
-export function lutimes(this: V_Context, path: fs.PathLike, atime: number | Date, mtime: number | Date, cb: Callback = nop): void {
+export function lutimes(this: V_Context, path: fs.PathLike, atime: FileTime, mtime: FileTime, cb: Callback = nop): void {
 	validateTime(atime);
 	validateTime(mtime);
 	promises.lutimes.call(this, path, atime, mtime).then(() => cb(null), cb);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
-import type { Mode, PathLike, TimeLike } from 'node:fs';
+import type { Mode, PathLike } from 'node:fs';
+import type { FileTime } from '../node/types.js';
 import type { V_Context } from '../internal/contexts.js';
 import type { MkdirOptions, OpenOptions, ReaddirOptions, ResolvedPath } from './shared.js';
 
@@ -473,7 +474,7 @@ export async function chown(this: V_Context, path: PathLike, uid: number, gid: n
 	emitChange(this, 'change', handle.path);
 }
 
-export async function utimes(this: V_Context, path: PathLike, atime: TimeLike, mtime: TimeLike, noFollow?: boolean): Promise<void> {
+export async function utimes(this: V_Context, path: PathLike, atime: FileTime, mtime: FileTime, noFollow?: boolean): Promise<void> {
 	path = normalizePath.call(this, path);
 	const times = [normalizeTime(atime), normalizeTime(mtime)] as const;
 	await using handle = await _openMetadata(this, path, 'utimes', noFollow);

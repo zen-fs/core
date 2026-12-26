@@ -13,7 +13,7 @@ import type { StreamOptions } from '../internal/filesystem.js';
 import type { InodeLike } from '../internal/inode.js';
 import type { FileContents } from '../vfs/shared.js';
 import type { Interface as ReadlineInterface } from './readline.js';
-import type { GlobOptionsU, NodeReaddirOptions } from './types.js';
+import type { FileTime, GlobOptionsU, NodeReaddirOptions } from './types.js';
 
 import { Buffer } from 'buffer';
 import { Exception, rethrow, setUVMessage, UV } from 'kerium';
@@ -267,7 +267,7 @@ export class FileHandle implements promises.FileHandle {
 	 * @param atime The last access time. If a string is provided, it will be coerced to number.
 	 * @param mtime The last modified time. If a string is provided, it will be coerced to number.
 	 */
-	public async utimes(atime: fs.TimeLike, mtime: fs.TimeLike): Promise<void> {
+	public async utimes(atime: FileTime, mtime: FileTime): Promise<void> {
 		await this.vfs.utimes(normalizeTime(atime, 'atime'), normalizeTime(mtime, 'mtime'));
 		this._emitChange();
 	}
@@ -1121,7 +1121,7 @@ lchmod satisfies typeof promises.lchmod;
 /**
  * Change file timestamps of the file referenced by the supplied path.
  */
-export async function utimes(this: V_Context, path: fs.PathLike, atime: fs.TimeLike, mtime: fs.TimeLike): Promise<void> {
+export async function utimes(this: V_Context, path: fs.PathLike, atime: FileTime, mtime: FileTime): Promise<void> {
 	await _async.utimes.call(this, path, atime, mtime, false);
 }
 utimes satisfies typeof promises.utimes;
@@ -1129,7 +1129,7 @@ utimes satisfies typeof promises.utimes;
 /**
  * Change file timestamps of the file referenced by the supplied path.
  */
-export async function lutimes(this: V_Context, path: fs.PathLike, atime: fs.TimeLike, mtime: fs.TimeLike): Promise<void> {
+export async function lutimes(this: V_Context, path: fs.PathLike, atime: FileTime, mtime: FileTime): Promise<void> {
 	await _async.utimes.call(this, path, atime, mtime, true);
 }
 lutimes satisfies typeof promises.lutimes;

@@ -200,6 +200,12 @@ export const UV_FS_O_SEQUENTIAL = 0;
  */
 export const UV_FS_O_RANDOM = 0;
 
+/** Sets a file time to the current time. */
+export const UTIME_NOW: unique symbol = Symbol.for('nodejs.fs.UTIME_NOW');
+
+/** Leaves a file time unchanged. */
+export const UTIME_OMIT: unique symbol = Symbol.for('nodejs.fs.UTIME_OMIT');
+
 /**
  * Max 32-bit unsigned integer
  * @hidden

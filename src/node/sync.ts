@@ -4,7 +4,7 @@ import type * as fs from 'node:fs';
 import type { V_Context } from '../context.js';
 import type { InodeLike } from '../internal/inode.js';
 import type { FileContents } from '../vfs/shared.js';
-import type { GlobOptionsU, NodeReaddirOptions } from './types.js';
+import type { FileTime, GlobOptionsU, NodeReaddirOptions } from './types.js';
 
 import { Buffer } from 'buffer';
 import { Errno, Exception, setUVMessage, UV } from 'kerium';
@@ -408,7 +408,7 @@ fchmodSync satisfies typeof fs.fchmodSync;
 /**
  * Change the file timestamps of a file referenced by the supplied file descriptor.
  */
-export function futimesSync(this: V_Context, fd: number, atime: fs.TimeLike, mtime: fs.TimeLike): void {
+export function futimesSync(this: V_Context, fd: number, atime: FileTime, mtime: FileTime): void {
 	const times = [normalizeTime(atime, 'atime'), normalizeTime(mtime, 'mtime')] as const;
 	fromFD(this, fd).utimesSync(...times);
 }
@@ -562,7 +562,7 @@ lchmodSync satisfies typeof fs.lchmodSync;
 /**
  * Change file timestamps of the file referenced by the supplied path.
  */
-export function utimesSync(this: V_Context, path: fs.PathLike, atime: fs.TimeLike, mtime: fs.TimeLike): void {
+export function utimesSync(this: V_Context, path: fs.PathLike, atime: FileTime, mtime: FileTime): void {
 	_sync.utimes.call(this, path, atime, mtime);
 }
 utimesSync satisfies typeof fs.utimesSync;
@@ -570,7 +570,7 @@ utimesSync satisfies typeof fs.utimesSync;
 /**
  * Change file timestamps of the file referenced by the supplied path.
  */
-export function lutimesSync(this: V_Context, path: fs.PathLike, atime: fs.TimeLike, mtime: fs.TimeLike): void {
+export function lutimesSync(this: V_Context, path: fs.PathLike, atime: FileTime, mtime: FileTime): void {
 	_sync.utimes.call(this, path, atime, mtime, true);
 }
 lutimesSync satisfies typeof fs.lutimesSync;

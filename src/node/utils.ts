@@ -2,7 +2,9 @@
 import { Buffer } from 'buffer';
 import { Errno, Exception, setUVMessage, withErrno } from 'kerium';
 import type * as fs from 'node:fs';
+import { UTIME_NOW, UTIME_OMIT } from '../constants.js';
 import type { Stats } from './stats.js';
+import type { FileTime } from './types.js';
 import { normalizePath } from '../utils.js';
 
 /**
@@ -80,9 +82,10 @@ export function invalidArgumentType(name: string, expected: string | readonly st
 }
 
 /**
- * Checks that `time` is a `Date`, a finite number, or a numeric string.
+ * Checks that `time` is a `Date`, a finite number, a numeric string, `UTIME_NOW`, or `UTIME_OMIT`.
  */
-export function validateTime(time: unknown, name: string = 'time'): asserts time is fs.TimeLike {
+export function validateTime(time: unknown, name: string = 'time'): asserts time is FileTime {
+	if (time === UTIME_NOW || time === UTIME_OMIT) return;
 	if (time instanceof Date || Number.isFinite(typeof time == 'string' ? Number(time) : time)) return;
 	throw invalidArgumentType(name, ['Date', 'Time in seconds'], time);
 }
