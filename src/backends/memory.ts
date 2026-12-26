@@ -22,6 +22,9 @@ export class InMemoryStore extends Map<bigint, Uint8Array> implements SyncMapSto
 
 	public readonly name: string = 'tmpfs';
 
+	/** `TMPFS_MAGIC` */
+	public readonly type: number = 0x01021994;
+
 	/** Buffers allocated by the store, whose spare capacity it can grow into */
 	#owned = new WeakSet<ArrayBufferLike>();
 
