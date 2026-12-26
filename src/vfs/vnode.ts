@@ -3,7 +3,7 @@ import { withErrno } from 'kerium';
 import { RwLockable } from 'kerium/locks';
 import { addRange, Resource, type Range } from 'utilium/cache';
 import type { FileSystem } from '../internal/filesystem.js';
-import { InodeFlags, isBlockDevice, isCharacterDevice, type InodeLike } from '../internal/inode.js';
+import { InodeFlags, isBlockDevice, isCharacterDevice, isDirectory, type InodeLike } from '../internal/inode.js';
 
 /**
  * A VFS-level node, roughly equivalent to Linux's in-memory `struct inode`.
@@ -37,6 +37,9 @@ export class VNode extends RwLockable {
 	/** Paths on `fs` that refer to this vnode. Multiple paths refer to the same vnode with hard links */
 	public readonly paths = new Set<string>();
 
+	/** Whether the file is gone from the backend, so only what is cached is left of it */
+	protected removed: boolean = false;
+
 	/** Fallback for when the last path is removed (i.e. the file is unlinked while open) */
 	protected _lastPath: string;
 
@@ -61,6 +64,33 @@ export class VNode extends RwLockable {
 		const [path] = this.paths;
 		if (path !== undefined) this._lastPath = path;
 		return path ?? this._lastPath;
+	}
+
+	/** Whether removing `path` leaves nothing of the file but what is cached */
+	protected losesData(path: string): boolean {
+		return !!this.refs && this.paths.size == 1 && this.paths.has(path) && this.inode.nlink <= 1 && !isDirectory(this.inode) && !this.bypassCache;
+	}
+
+	/** Cache all of the data if the file is open and `path` is the last that it has, which has to happen before it is removed */
+	public async prepareRemoval(path: string): Promise<void> {
+		if (this.losesData(path)) await this.read(new Uint8Array(this.inode.size), 0, this.inode.size);
+	}
+
+	/** Synchronous version of {@link prepareRemoval} */
+	public prepareRemovalSync(path: string): void {
+		if (this.losesData(path)) this.readSync(new Uint8Array(this.inode.size), 0, this.inode.size);
+	}
+
+	/** Stop using the backend, since the last path now is either nothing or another file */
+	public markRemoved(): void {
+		this.removed = true;
+		this.discardChanges();
+	}
+
+	protected discardChanges(): void {
+		this.dirtyRanges = [];
+		this.truncatedTo = undefined;
+		this.metadataDirty = false;
 	}
 
 	/** Whether this vnode has data or metadata that has not been synced to the backend */
@@ -107,7 +137,7 @@ export class VNode extends RwLockable {
 	public async read(buffer: Uint8Array, start: number, end: number): Promise<number> {
 		if (this.bypassCache) return await this.fs.read(this.path, buffer, start, end);
 
-		for (const { start: rangeStart, end: rangeEnd } of this.data.missing(start, end)) {
+		for (const { start: rangeStart, end: rangeEnd } of this.removed ? [] : this.data.missing(start, end)) {
 			const chunk = new Uint8Array(rangeEnd - rangeStart);
 			await this.fs.read(this.path, chunk, rangeStart, rangeEnd);
 			this.data.add(chunk, rangeStart);
@@ -120,7 +150,7 @@ export class VNode extends RwLockable {
 	public readSync(buffer: Uint8Array, start: number, end: number): number {
 		if (this.bypassCache) return this.fs.readSync(this.path, buffer, start, end);
 
-		for (const { start: rangeStart, end: rangeEnd } of this.data.missing(start, end)) {
+		for (const { start: rangeStart, end: rangeEnd } of this.removed ? [] : this.data.missing(start, end)) {
 			const chunk = new Uint8Array(rangeEnd - rangeStart);
 			this.fs.readSync(this.path, chunk, rangeStart, rangeEnd);
 			this.data.add(chunk, rangeStart);
@@ -203,6 +233,8 @@ export class VNode extends RwLockable {
 
 	/** Write all unsynced data to the backend, then metadata */
 	public async sync(): Promise<void> {
+		if (this.removed) return this.discardChanges();
+
 		if (this.needsPreTruncate) {
 			await this.fs.touch(this.path, { size: this.truncatedTo });
 			this.storedSize = this.truncatedTo!;
@@ -228,6 +260,8 @@ export class VNode extends RwLockable {
 	}
 
 	public syncSync(): void {
+		if (this.removed) return this.discardChanges();
+
 		if (this.needsPreTruncate) {
 			this.fs.touchSync(this.path, { size: this.truncatedTo });
 			this.storedSize = this.truncatedTo!;

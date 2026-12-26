@@ -61,12 +61,15 @@ export class VCache {
 	}
 
 	protected evict(node: VNode): void {
-		this.byIno.delete(node.ino);
+		if (this.byIno.get(node.ino) === node) this.byIno.delete(node.ino);
 		for (const path of node.paths) this.byPath.delete(path);
 	}
 
 	/** Update cached paths for a rename. Handles directories, whose descendants' paths change too */
 	public rename(oldPath: string, newPath: string): void {
+		if (this.byPath.get(oldPath) === this.byPath.get(newPath)) return;
+		this.remove(newPath);
+
 		for (const [path, node] of this.byPath) {
 			if (path != oldPath && !path.startsWith(oldPath + '/')) continue;
 
@@ -94,7 +97,13 @@ export class VCache {
 		this.byPath.delete(path);
 		node.paths.delete(path);
 
-		if (!node.paths.size && !node.refs) this.evict(node);
+		if (node.paths.size) return;
+		if (node.refs && node.inode.nlink <= 1) {
+			node.markRemoved();
+			// Another file can have the same number from now on
+			this.byIno.delete(node.ino);
+		}
+		if (!node.refs) this.evict(node);
 	}
 
 	/** Sync all dirty vnodes to the backend */

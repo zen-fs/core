@@ -831,6 +831,7 @@ export async function unlink(this: V_Context, path: fs.PathLike): Promise<void> 
 	assertRemovable(this, await cache.stat(dirname(resolved)).catch(rethrow($ex)), stats, $ex);
 
 	using _ = await cache.lock(dirname(resolved), 'rw');
+	await cache.get(resolved)?.prepareRemoval(resolved);
 	await fs.unlink(resolved).catch(rethrow($ex));
 	cache.remove(resolved);
 	emitChange(this, 'rename', path.toString());

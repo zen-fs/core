@@ -417,6 +417,7 @@ export function rename(this: V_Context, oldPath: PathLike, newPath: PathLike): v
 	using _first = src.cache.lockSync(parents[0][0], 'rw', parents[0][1]);
 	using _second = oldParent.ino == newParent.ino ? null : src.cache.lockSync(parents[1][0], 'rw', parents[1][1]);
 
+	if (newStats?.ino != src.stats.ino) src.cache.get(dst.path)?.prepareRemovalSync(dst.path);
 	src.fs.renameSync(src.path, dst.path);
 	src.cache.rename(src.path, dst.path);
 

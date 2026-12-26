@@ -123,6 +123,7 @@ export function unlinkSync(this: V_Context, path: fs.PathLike): void {
 	try {
 		assertRemovable(this, cache.statSync(dirname(resolved)), cache.statSync(resolved));
 		using _ = cache.lockSync(dirname(resolved), 'rw');
+		cache.get(resolved)?.prepareRemovalSync(resolved);
 		fs.unlinkSync(resolved);
 		cache.remove(resolved);
 	} catch (e: any) {

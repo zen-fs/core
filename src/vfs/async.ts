@@ -392,6 +392,7 @@ export async function rename(this: V_Context, oldPath: PathLike, newPath: PathLi
 	using _first = await src.cache.lock(parents[0][0], 'rw', parents[0][1]);
 	using _second = oldParent.ino == newParent.ino ? null : await src.cache.lock(parents[1][0], 'rw', parents[1][1]);
 
+	if (newStats?.ino != src.stats.ino) await src.cache.get(dst.path)?.prepareRemoval(dst.path);
 	await src.fs.rename(src.path, dst.path);
 	src.cache.rename(src.path, dst.path);
 
