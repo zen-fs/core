@@ -56,10 +56,7 @@ export function normalizeTime(time: fs.TimeLike, name?: string): number | undefi
 	// Dates are already in milliseconds
 	if (time instanceof Date) return isNaN(time.getTime()) ? undefined : time.getTime();
 
-	const seconds = Number(time);
-
-	// Negative times mean "now"
-	return seconds < 0 ? Date.now() : seconds * 1000;
+	return Number(time) * 1000;
 }
 
 /**
