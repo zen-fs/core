@@ -12,14 +12,9 @@ import { InMemory } from '../backends/memory.js';
 import { size_max } from '../constants.js';
 import { contextOf } from '../internal/contexts.js';
 import { withExceptionContext } from '../internal/error.js';
-import { join, resolve, type AbsolutePath } from '../path.js';
+import { join, resolve } from '../path.js';
 import { normalizePath } from '../utils.js';
 import { cacheOf, caches, VCache } from './vcache.js';
-
-/**
- * @internal @hidden
- */
-export type MountObject = Record<AbsolutePath, FileSystem>;
 
 // Set a default root.
 mount('/', InMemory.create({ label: 'root' }));
