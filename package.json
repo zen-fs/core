@@ -1,6 +1,6 @@
 {
 	"name": "@zenfs/core",
-	"version": "3.0.0",
+	"version": "3.0.1",
 	"description": "A filesystem, anywhere",
 	"funding": {
 		"type": "individual",
