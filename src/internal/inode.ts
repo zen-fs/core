@@ -454,10 +454,13 @@ export class Inode
 			this.__size_old = 0;
 		}
 
-		this.atimeMs ||= Date.now();
-		this.mtimeMs ||= Date.now();
-		this.ctimeMs ||= Date.now();
-		this.birthtimeMs ||= Date.now();
+		if (!data || init) {
+			const now = Date.now();
+			this.atimeMs = init?.atimeMs ?? now;
+			this.mtimeMs = init?.mtimeMs ?? now;
+			this.ctimeMs = init?.ctimeMs ?? now;
+			this.birthtimeMs = init?.birthtimeMs ?? now;
+		}
 
 		if (this.ino && !this.nlink) {
 			warn(`Inode ${this.ino} has an nlink of 0`);
