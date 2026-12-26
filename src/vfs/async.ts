@@ -475,7 +475,8 @@ export async function chown(this: V_Context, path: PathLike, uid: number, gid: n
 
 export async function utimes(this: V_Context, path: PathLike, atime: TimeLike, mtime: TimeLike, noFollow?: boolean): Promise<void> {
 	path = normalizePath.call(this, path);
+	const times = [normalizeTime(atime), normalizeTime(mtime)] as const;
 	await using handle = await _openMetadata(this, path, 'utimes', noFollow);
-	await handle.utimes(normalizeTime(atime), normalizeTime(mtime));
+	await handle.utimes(...times);
 	emitChange(this, 'change', handle.path);
 }

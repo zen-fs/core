@@ -264,16 +264,19 @@ export class Handle {
 
 	/**
 	 * Change the file timestamps of the file.
+	 * @param atime in milliseconds, or `undefined` to leave it unchanged
+	 * @param mtime in milliseconds, or `undefined` to leave it unchanged
 	 */
-	public utimesSync(atime: number, mtime: number): void {
+	public utimesSync(atime: number | undefined, mtime: number | undefined): void {
 		if (this.closed) throw UV('EBADF', 'utimes', this.path);
+		if (atime === undefined && mtime === undefined) return;
 		this.assertWritable('utimes');
 		assertOwner(this.context, this.inode, { syscall: 'utimes', path: this.path });
 
 		using _ = this.vnode.lockSync('rw');
 		this.vnode.metadataDirty = true;
-		this.inode.atimeMs = atime;
-		this.inode.mtimeMs = mtime;
+		if (atime !== undefined) this.inode.atimeMs = atime;
+		if (mtime !== undefined) this.inode.mtimeMs = mtime;
 		if (this._isSync) this.vnode.syncSync();
 	}
 
@@ -430,16 +433,19 @@ export class Handle {
 
 	/**
 	 * Change the file timestamps of the file.
+	 * @param atime in milliseconds, or `undefined` to leave it unchanged
+	 * @param mtime in milliseconds, or `undefined` to leave it unchanged
 	 */
-	public async utimes(atime: number, mtime: number): Promise<void> {
+	public async utimes(atime: number | undefined, mtime: number | undefined): Promise<void> {
 		if (this.closed) throw UV('EBADF', 'utimes', this.path);
+		if (atime === undefined && mtime === undefined) return;
 		this.assertWritable('utimes');
 		assertOwner(this.context, this.inode, { syscall: 'utimes', path: this.path });
 
 		using _ = await this.vnode.lock('rw');
 		this.vnode.metadataDirty = true;
-		this.inode.atimeMs = atime;
-		this.inode.mtimeMs = mtime;
+		if (atime !== undefined) this.inode.atimeMs = atime;
+		if (mtime !== undefined) this.inode.mtimeMs = mtime;
 		if (this._isSync) await this.vnode.sync();
 	}
 

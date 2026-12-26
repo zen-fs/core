@@ -506,7 +506,8 @@ export function chown(this: V_Context, path: PathLike, uid: number, gid: number,
 
 export function utimes(this: V_Context, path: PathLike, atime: TimeLike, mtime: TimeLike, noFollow?: boolean): void {
 	path = normalizePath.call(this, path);
+	const times = [normalizeTime(atime), normalizeTime(mtime)] as const;
 	using handle = _openMetadata(this, path, 'utimes', noFollow);
-	handle.utimesSync(normalizeTime(atime), normalizeTime(mtime));
+	handle.utimesSync(...times);
 	emitChange(this, 'change', handle.path);
 }

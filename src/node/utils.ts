@@ -57,21 +57,34 @@ function list(items: readonly string[]): string {
 
 /**
  * Creates Node's `ERR_INVALID_ARG_TYPE`.
- * @param expected Primitive types (e.g. `string`) and class names (e.g. `Buffer`).
+ * @param expected Primitive types (e.g. `string`), class names (e.g. `Buffer`), and capitalized descriptions (e.g. `Time in seconds`).
  */
 export function invalidArgumentType(name: string, expected: string | readonly string[], value: unknown): TypeError {
 	const types: string[] = [],
-		classes: string[] = [];
-	for (const type of typeof expected == 'string' ? [expected] : expected) (/^[A-Z]/.test(type) ? classes : types).push(type);
+		classes: string[] = [],
+		others: string[] = [];
+	for (const type of typeof expected == 'string' ? [expected] : expected) {
+		if (/^[A-Z]\w*$/.test(type)) classes.push(type);
+		else if (/^[A-Z]/.test(type)) others.push(`an ${type}`);
+		else types.push(type);
+	}
 
 	const kind = name.includes('.') ? 'property' : 'argument';
 	const expectedTypes = types.length ? `${types.length > 1 ? 'one of type' : 'of type'} ${list(types)}` : '';
 	const expectedClasses = classes.length ? `an instance of ${list(classes)}` : '';
-	const description = [expectedTypes, expectedClasses].filter(Boolean).join(' or ');
+	const description = [expectedTypes, expectedClasses, ...others].filter(Boolean).join(' or ');
 
 	return Object.assign(new TypeError(`The "${name}" ${kind} must be ${description}. Received ${describe(value)}`), {
 		code: 'ERR_INVALID_ARG_TYPE',
 	});
+}
+
+/**
+ * Checks that `time` is a `Date`, a finite number, or a numeric string.
+ */
+export function validateTime(time: unknown, name: string = 'time'): asserts time is fs.TimeLike {
+	if (time instanceof Date || Number.isFinite(typeof time == 'string' ? Number(time) : time)) return;
+	throw invalidArgumentType(name, ['Date', 'Time in seconds'], time);
 }
 
 /**

@@ -409,7 +409,8 @@ fchmodSync satisfies typeof fs.fchmodSync;
  * Change the file timestamps of a file referenced by the supplied file descriptor.
  */
 export function futimesSync(this: V_Context, fd: number, atime: fs.TimeLike, mtime: fs.TimeLike): void {
-	fromFD(this, fd).utimesSync(normalizeTime(atime), normalizeTime(mtime));
+	const times = [normalizeTime(atime, 'atime'), normalizeTime(mtime, 'mtime')] as const;
+	fromFD(this, fd).utimesSync(...times);
 }
 futimesSync satisfies typeof fs.futimesSync;
 

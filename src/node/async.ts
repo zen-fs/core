@@ -14,7 +14,16 @@ import { Buffer } from 'buffer';
 import { UV, type Exception } from 'kerium';
 import { R_OK } from '../constants.js';
 import { normalizePath } from '../utils.js';
-import { blobType, parseFileMode, parseMkdirMode, promisifyResults, setPromisified, validateData, validateOpenDirOptions } from './utils.js';
+import {
+	blobType,
+	parseFileMode,
+	parseMkdirMode,
+	promisifyResults,
+	setPromisified,
+	validateData,
+	validateOpenDirOptions,
+	validateTime,
+} from './utils.js';
 import { FSWatcher, StatWatcher } from '../vfs/watchers.js';
 import * as promises from './promises.js';
 import { BigIntStats } from './stats.js';
@@ -440,6 +449,8 @@ fchmod satisfies Omit<typeof fs.fchmod, '__promisify__'>;
  * Change the file timestamps of a file referenced by the supplied file descriptor.
  */
 export function futimes(this: V_Context, fd: number, atime: number | Date, mtime: number | Date, cb: Callback = nop): void {
+	validateTime(atime, 'atime');
+	validateTime(mtime, 'mtime');
 	new promises.FileHandle(this, fd).utimes(atime, mtime).then(() => cb(null), cb);
 }
 futimes satisfies Omit<typeof fs.futimes, '__promisify__'>;
@@ -558,6 +569,8 @@ lchmod satisfies Omit<typeof fs.lchmod, '__promisify__'>;
  * Change file timestamps of the file referenced by the supplied path.
  */
 export function utimes(this: V_Context, path: fs.PathLike, atime: number | Date, mtime: number | Date, cb: Callback = nop): void {
+	validateTime(atime);
+	validateTime(mtime);
 	promises.utimes.call(this, path, atime, mtime).then(() => cb(null), cb);
 }
 utimes satisfies Omit<typeof fs.utimes, '__promisify__'>;
@@ -566,6 +579,8 @@ utimes satisfies Omit<typeof fs.utimes, '__promisify__'>;
  * Change file timestamps of the file referenced by the supplied path.
  */
 export function lutimes(this: V_Context, path: fs.PathLike, atime: number | Date, mtime: number | Date, cb: Callback = nop): void {
+	validateTime(atime);
+	validateTime(mtime);
 	promises.lutimes.call(this, path, atime, mtime).then(() => cb(null), cb);
 }
 lutimes satisfies Omit<typeof fs.lutimes, '__promisify__'>;

@@ -268,9 +268,7 @@ export class FileHandle implements promises.FileHandle {
 	 * @param mtime The last modified time. If a string is provided, it will be coerced to number.
 	 */
 	public async utimes(atime: fs.TimeLike, mtime: fs.TimeLike): Promise<void> {
-		atime = normalizeTime(atime);
-		mtime = normalizeTime(mtime);
-		await this.vfs.utimes(atime, mtime);
+		await this.vfs.utimes(normalizeTime(atime, 'atime'), normalizeTime(mtime, 'mtime'));
 		this._emitChange();
 	}
 
