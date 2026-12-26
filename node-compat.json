@@ -3480,5 +3480,23 @@
 		"version": "3.0.1",
 		"commits": ["76bd5fe2"],
 		"date": "2026-12-14"
+	},
+	"#67932": {
+		"status": "ignored",
+		"reason": "permission-model",
+		"date": "2026-12-26"
+	},
+	"#66634": {
+		"status": "resolved",
+		"version": "3.0.1",
+		"commits": ["d1dfcc46"],
+		"date": "2026-12-26"
+	},
+	"#68377": {
+		"status": "resolved",
+		"version": "3.0.1",
+		"commits": ["04f965b7", "d979bf63"],
+		"note": "Omitting both times still throws for a missing path or closed file descriptor, and setting both to the current time requires ownership",
+		"date": "2026-12-26"
 	}
 }
