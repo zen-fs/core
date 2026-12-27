@@ -142,8 +142,8 @@ export interface ResolvedPath extends ResolvedMount {
  * @internal @hidden
  */
 export function assertEntryWritable({ fs, mount, path }: ResolvedMount, extra?: ExceptionExtra): void {
-	assertWritable(fs, undefined, extra, mount);
 	if (path == mount.prefix) throw UV('EBUSY', extra);
+	assertWritable(fs, undefined, extra, mount);
 }
 
 /**
