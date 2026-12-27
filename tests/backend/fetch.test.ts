@@ -5,6 +5,8 @@ import { data } from '@zenfs/devel/tests/setup';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { after, suite, test } from 'node:test';
 import { Worker } from 'node:worker_threads';
@@ -83,6 +85,27 @@ suite('CopyOnWrite over uncached Fetch #301', () => {
 
 		await fs.promises.truncate('/cow/a1.js', 10);
 		assert.equal(await fs.promises.readFile('/cow/a1.js', 'utf8'), '// C\0\0\0\0\0\0');
+	});
+});
+
+suite('Fetch URLs', () => {
+	test('names can have characters that are special in URLs', async () => {
+		const names = ['with\\x2dbackslash', 'a#b', 'a?b', '100%', 'with space', 'ünï'];
+		const requested = new Set<string>();
+
+		const names_server = createServer((request, response) => {
+			requested.add(decodeURIComponent(request.url!));
+			response.end('data');
+		}).listen(0);
+		await once(names_server, 'listening');
+
+		const index = new Index();
+		index.set('/', new Inode({ ino: 0n, mode: constants.S_IFDIR | 0o755 }));
+		for (const [i, name] of names.entries()) index.set('/' + name, new Inode({ ino: BigInt(i + 1), mode: constants.S_IFREG | 0o644, size: 4 }));
+
+		await Fetch.create({ baseUrl: `http://localhost:${(names_server.address() as AddressInfo).port}/base`, index: index.toJSON() });
+		names_server.close();
+		assert.deepEqual(requested, new Set(names.map(name => '/base/' + name)));
 	});
 });
 

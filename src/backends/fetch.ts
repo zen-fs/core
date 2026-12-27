@@ -67,6 +67,11 @@ export class FetchFS extends IndexFS {
 	/** Changes made by sync methods, whose first failure is thrown by the next `sync` */
 	protected readonly changes = new AsyncQueue();
 
+	/** The URL of a file, whose name can have characters that mean something else in a URL */
+	public url(path: string): string {
+		return this.baseUrl + path.split('/').map(encodeURIComponent).join('/');
+	}
+
 	public constructor(
 		index: Index,
 		protected baseUrl: string,
@@ -93,7 +98,7 @@ export class FetchFS extends IndexFS {
 	protected resize(path: string, inode: Inode, oldSize: number): Promise<void> | void {
 		if (isDirectory(inode) || inode.size == oldSize) return;
 
-		const url = this.baseUrl + path;
+		const url = this.url(path);
 		const resource = requests.resourcesCache.get(url) ?? new Resource(url, oldSize, {}, requests.resourcesCache);
 
 		resource.size = inode.size;
@@ -108,7 +113,7 @@ export class FetchFS extends IndexFS {
 	protected async _create(path: string, inode: Inode): Promise<void> {
 		if (isDirectory(inode)) return;
 		await requests
-			.set(this.baseUrl + path, new Uint8Array(inode.size), { warn, cacheOnly: !this.remoteWrite, method: 'PUT' }, this.requestInit)
+			.set(this.url(path), new Uint8Array(inode.size), { warn, cacheOnly: !this.remoteWrite, method: 'PUT' }, this.requestInit)
 			.catch(parseError);
 	}
 
@@ -132,7 +137,7 @@ export class FetchFS extends IndexFS {
 	}
 
 	protected async remove(path: string): Promise<void> {
-		await requests.remove(this.baseUrl + path, { warn, cacheOnly: !this.remoteWrite }, this.requestInit);
+		await requests.remove(this.url(path), { warn, cacheOnly: !this.remoteWrite }, this.requestInit);
 	}
 
 	protected removeSync(path: string): void {
@@ -146,7 +151,7 @@ export class FetchFS extends IndexFS {
 		if (end - offset == 0) return 0;
 
 		const data = await requests
-			.get(this.baseUrl + path, { start: offset, end, size: inode.size, warn }, this.requestInit)
+			.get(this.url(path), { start: offset, end, size: inode.size, warn }, this.requestInit)
 			.catch(parseError)
 			.catch(() => undefined);
 
@@ -162,13 +167,13 @@ export class FetchFS extends IndexFS {
 
 		if (end - offset == 0) return 0;
 
-		const { data, missing } = requests.getCached(this.baseUrl + path, { start: offset, end, size: inode.size, warn });
+		const { data, missing } = requests.getCached(this.url(path), { start: offset, end, size: inode.size, warn });
 
 		if (!data) throw withErrno('ENODATA');
 
 		if (missing.length) {
 			void requests
-				.get(this.baseUrl + path, { start: offset, end, size: inode.size, warn }, this.requestInit)
+				.get(this.url(path), { start: offset, end, size: inode.size, warn }, this.requestInit)
 				.catch(error => warn('Fetch: background load failed: ' + (Error.isError(error) ? error.message : String(error))));
 			throw withErrno('EAGAIN');
 		}
@@ -183,7 +188,7 @@ export class FetchFS extends IndexFS {
 
 		inode.update({ mtimeMs: Date.now(), size: Math.max(inode.size, data.byteLength + offset) });
 
-		await requests.set(this.baseUrl + path, data, { offset, warn, cacheOnly: !this.remoteWrite }, this.requestInit).catch(parseError);
+		await requests.set(this.url(path), data, { offset, warn, cacheOnly: !this.remoteWrite }, this.requestInit).catch(parseError);
 		return data.byteLength;
 	}
 
@@ -193,7 +198,7 @@ export class FetchFS extends IndexFS {
 
 		inode.update({ mtimeMs: Date.now(), size: Math.max(inode.size, data.byteLength + offset) });
 
-		this.changes.add(requests.set(this.baseUrl + path, data, { offset, warn, cacheOnly: !this.remoteWrite }, this.requestInit).catch(parseError));
+		this.changes.add(requests.set(this.url(path), data, { offset, warn, cacheOnly: !this.remoteWrite }, this.requestInit).catch(parseError));
 		return data.byteLength;
 	}
 }
