@@ -182,7 +182,7 @@ export interface Walk {
 export function resolveMount(path: string, ctx: V_Context, extra?: ExceptionExtra): ResolvedMount {
 	const { root, mounts } = contextOf(ctx);
 	const _exceptionContext = { path, ...extra };
-	path = normalizePath(join(root, path), true);
+	path = normalizePath.call(ctx, join(root, path), true);
 	path = resolve.call(ctx, path);
 	const mount = mounts.mountOf(path);
 	if (!mount) throw alert(new Exception(Errno.EIO, 'No file system for ' + path));

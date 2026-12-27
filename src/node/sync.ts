@@ -660,7 +660,7 @@ export function mkdtempSync(this: V_Context, prefix: fs.PathLike, options: fs.Bu
 export function mkdtempSync(this: V_Context, prefix: fs.PathLike, options?: fs.EncodingOption): string;
 export function mkdtempSync(this: V_Context, prefix: fs.PathLike, options?: fs.EncodingOption | fs.BufferEncodingOption): string | NonSharedBuffer;
 export function mkdtempSync(this: V_Context, prefix: fs.PathLike, options?: fs.EncodingOption | fs.BufferEncodingOption): string | NonSharedBuffer {
-	const path = tempDirName(prefix);
+	const path = tempDirName(this, prefix);
 	mkdirSync.call(this, path);
 	return tempResult(path, prefix, options);
 }
@@ -674,11 +674,11 @@ export function mkstempSync(this: V_Context, prefix: fs.PathLike, options: fs.Bu
 export function mkstempSync(this: V_Context, prefix: fs.PathLike, options?: fs.EncodingOption): fs.TempFile<string>;
 export function mkstempSync(this: V_Context, prefix: fs.PathLike, options?: fs.EncodingOption | fs.BufferEncodingOption): fs.TempFile;
 export function mkstempSync(this: V_Context, prefix: fs.PathLike, options?: fs.EncodingOption | fs.BufferEncodingOption): fs.TempFile {
-	const path = tempFileName(prefix);
+	const path = tempFileName(this, prefix);
 	try {
 		return { path: tempResult(path, prefix, options), fd: openSync.call(this, path, 'wx+', 0o600) };
 	} catch (error) {
-		throw mkstempError(error, prefix);
+		throw mkstempError(this, error, prefix);
 	}
 }
 mkstempSync satisfies typeof fs.mkstempSync;
@@ -694,7 +694,7 @@ export function mkdtempDisposableSync(
 	prefix: fs.PathLike,
 	options?: fs.EncodingOption | fs.BufferEncodingOption,
 ): fs.DisposableTempDir {
-	const path = tempDirName(prefix);
+	const path = tempDirName(this, prefix);
 
 	mkdirSync.call(this, path);
 

@@ -42,6 +42,12 @@ export interface FSContext {
 	/** Permission bits cleared from the mode of newly created files and directories */
 	umask: number;
 
+	/**
+	 * Whether a backslash in a path is an ordinary character, like on POSIX systems, instead of a separator
+	 * @default false
+	 */
+	literalBackslashes: boolean;
+
 	/** A map of open file descriptors to their handles */
 	readonly descriptors: Map<number, Handle>;
 
@@ -94,6 +100,8 @@ export interface ContextInit {
 	pwd?: string;
 	credentials?: CredentialsInit;
 	umask?: number;
+	/** Whether a backslash in a path is an ordinary character instead of a separator, which is inherited from the parent by default */
+	literalBackslashes?: boolean;
 	/** The mount table, which is copied. It is shared with the parent by default. */
 	mounts?: Readonly<Record<string, FileSystem>> | ReadonlyMap<string, FileSystem>;
 }
@@ -110,6 +118,7 @@ export const defaultContext: FSContext = {
 	pwd: '/',
 	credentials: createCredentials({ uid: 0, gid: 0 }),
 	umask: 0o022,
+	literalBackslashes: false,
 	descriptors: new Map(),
 	parent: null,
 	children: [],
@@ -155,7 +164,7 @@ function assertCanSetCredentials(parent: Credentials, credentials: Credentials):
 export function createChildContext(parent: FSContext, init: ContextInit = {}): FSContext & { parent: FSContext } {
 	assertContext(parent);
 
-	const { pwd = parent.pwd, umask = parent.umask, mounts } = init;
+	const { pwd = parent.pwd, umask = parent.umask, literalBackslashes = parent.literalBackslashes, mounts } = init;
 
 	const inner = resolve('/', init.root ?? '/');
 	const root = inner == '/' ? parent.root : join(parent.root, inner);
@@ -170,6 +179,7 @@ export function createChildContext(parent: FSContext, init: ContextInit = {}): F
 		pwd,
 		credentials,
 		umask,
+		literalBackslashes,
 		descriptors: new Map(),
 		parent: parent,
 		children: [],

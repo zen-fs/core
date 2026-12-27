@@ -231,12 +231,12 @@ export class StatWatcher
 const watchers: Map<string, Set<FSWatcher>> = new Map();
 
 export function addWatcher(path: string, watcher: FSWatcher) {
-	const normalizedPath = normalizePath(path);
+	const normalizedPath = normalizePath.call(watcher._context, path);
 	watchers.getOrInsertComputed(normalizedPath, () => new Set()).add(watcher);
 }
 
 export function removeWatcher(path: string, watcher: FSWatcher) {
-	const normalizedPath = normalizePath(path);
+	const normalizedPath = normalizePath.call(watcher._context, path);
 	if (watchers.has(normalizedPath)) {
 		watchers.get(normalizedPath)!.delete(watcher);
 		if (watchers.get(normalizedPath)!.size === 0) {

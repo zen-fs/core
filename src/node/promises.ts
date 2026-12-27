@@ -1327,7 +1327,7 @@ export async function mkdtemp(
 	prefix: fs.PathLike,
 	options?: fs.EncodingOption | fs.BufferEncodingOption,
 ): Promise<string | NonSharedBuffer> {
-	const path = tempDirName(prefix);
+	const path = tempDirName(this, prefix);
 	await mkdir.call(this, path);
 	return tempResult(path, prefix, options);
 }
@@ -1353,9 +1353,9 @@ export async function mkstemp(
 	prefix: fs.PathLike,
 	options?: fs.EncodingOption | fs.BufferEncodingOption,
 ): Promise<promises.TempFile> {
-	const path = tempFileName(prefix);
+	const path = tempFileName(this, prefix);
 	const handle = await open.call(this, path, 'wx+', 0o600).catch((error: unknown) => {
-		throw mkstempError(error, prefix);
+		throw mkstempError(this, error, prefix);
 	});
 	return { path: tempResult(path, prefix, options), handle };
 }
@@ -1372,7 +1372,7 @@ export async function mkdtempDisposable(
 	prefix: fs.PathLike,
 	options?: fs.EncodingOption | fs.BufferEncodingOption,
 ): Promise<promises.DisposableTempDir> {
-	const path = tempDirName(prefix);
+	const path = tempDirName(this, prefix);
 
 	await mkdir.call(this, path);
 

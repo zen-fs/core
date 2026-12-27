@@ -5,6 +5,7 @@ import type * as fs from 'node:fs';
 import { UTIME_NOW, UTIME_OMIT } from '../constants.js';
 import type { Stats } from './stats.js';
 import type { FileTime } from './types.js';
+import type { V_Context } from '../internal/contexts.js';
 import { normalizePath } from '../utils.js';
 
 /**
@@ -401,13 +402,13 @@ export function blobType(options: unknown): string {
 /**
  * Normalizes the prefix of a temporary path, which may be empty.
  */
-function normalizePrefix(prefix: fs.PathLike): string {
-	return typeof prefix != 'number' && !(prefix instanceof URL) && !prefix.length ? '' : normalizePath(prefix, true);
+function normalizePrefix($: V_Context, prefix: fs.PathLike): string {
+	return typeof prefix != 'number' && !(prefix instanceof URL) && !prefix.length ? '' : normalizePath.call($, prefix, true);
 }
 
-export function tempDirName(prefix: fs.PathLike) {
+export function tempDirName($: V_Context, prefix: fs.PathLike) {
 	// Like Node, the prefix is a path. A relative one is resolved against the working directory, not `/tmp`.
-	return `${normalizePrefix(prefix)}${Date.now()}-${Math.random().toString(36).slice(2)}`;
+	return `${normalizePrefix($, prefix)}${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 const tempFileCharacters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -415,9 +416,9 @@ const tempFileCharacters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 /**
  * Creates the path of a temporary file by appending six random characters to `prefix`, like Node's `mkstemp`.
  */
-export function tempFileName(prefix: unknown): string {
+export function tempFileName($: V_Context, prefix: unknown): string {
 	validateType(prefix, 'prefix', 'string', 'Buffer', 'URL');
-	let name = normalizePrefix(prefix);
+	let name = normalizePrefix($, prefix);
 	for (const byte of crypto.getRandomValues(new Uint8Array(6))) name += tempFileCharacters[byte % tempFileCharacters.length];
 	return name;
 }
@@ -425,9 +426,9 @@ export function tempFileName(prefix: unknown): string {
 /**
  * Reports an error creating a temporary file against the `prefix` template, like Node's `mkstemp`.
  */
-export function mkstempError(error: unknown, prefix: fs.PathLike): unknown {
+export function mkstempError($: V_Context, error: unknown, prefix: fs.PathLike): unknown {
 	if (!(error instanceof Exception)) return error;
-	return setUVMessage(Object.assign(error, { syscall: 'mkstemp', path: normalizePrefix(prefix) + 'XXXXXX' }));
+	return setUVMessage(Object.assign(error, { syscall: 'mkstemp', path: normalizePrefix($, prefix) + 'XXXXXX' }));
 }
 
 /**

@@ -220,4 +220,30 @@ suite('Context', () => {
 		masked.fs.chmodSync('/sync.txt', 0o666);
 		assert.equal(masked.fs.statSync('/sync.txt').mode & 0o7777, 0o666);
 	});
+
+	test('backslashes separate components unless they are literal', async () => {
+		fs.mkdirSync('/backslashes/a', { recursive: true });
+		const windows = bindContext({ root: '/backslashes' });
+		const posix = bindContext({ root: '/backslashes', literalBackslashes: true });
+		assert.equal(posix.bind({}).literalBackslashes, true);
+		assert.equal(windows.literalBackslashes, false);
+
+		windows.fs.writeFileSync('a\\b', 'separated');
+		posix.fs.writeFileSync('a\\b', 'literal');
+		assert.deepEqual(posix.fs.readdirSync('/').sort(), ['a', 'a\\b']);
+		assert.equal(posix.fs.readFileSync('/a/b', 'utf8'), 'separated');
+		assert.equal(await posix.fs.promises.readFile('/a\\b', 'utf8'), 'literal');
+		assert.equal(await windows.fs.promises.readFile('/a\\b', 'utf8'), 'separated');
+
+		posix.fs.symlinkSync('a\\b', '/link');
+		assert.equal(posix.fs.readlinkSync('/link'), 'a\\b');
+		assert.equal(posix.fs.readFileSync('/link', 'utf8'), 'literal');
+		assert.equal(posix.fs.realpathSync('/link'), '/a\\b');
+
+		posix.fs.renameSync('/a\\b', '/c\\d');
+		assert.deepEqual(posix.fs.globSync('c*'), ['c\\d']);
+		assert.match(posix.fs.mkdtempSync('/x\\'), /^\/x\\/);
+		posix.fs.rmSync('/c\\d');
+		assert.equal(posix.fs.existsSync('/c\\d'), false);
+	});
 });

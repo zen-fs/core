@@ -100,7 +100,7 @@ export function normalizePath(this: V_Context, p: fs.PathLike, noResolve: boolea
 	if (p.startsWith('file://')) p = p.slice('file://'.length);
 	if (p.includes('\x00')) throw withErrno('EINVAL', 'Path can not contain null character');
 	if (p.length == 0) throw withErrno('EINVAL', 'Path can not be empty');
-	p = p.replaceAll(/[/\\]+/g, '/');
+	p = p.replaceAll(contextOf(this).literalBackslashes ? /\/+/g : /[/\\]+/g, '/');
 
 	// Note: PWD is not resolved here, it is resolved later.
 	return noResolve ? p : absolute.call(this, p);
