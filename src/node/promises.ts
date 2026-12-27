@@ -21,7 +21,7 @@ import { warn } from 'kerium/log';
 import { encodeUTF8 } from 'utilium';
 import * as constants from '../constants.js';
 import { contextOf } from '../internal/contexts.js';
-import { assertRemovable, hasAccess, InodeFlags, isDirectory } from '../internal/inode.js';
+import { assertRemovable, assertWritable, hasAccess, InodeFlags, isDirectory } from '../internal/inode.js';
 import { _globDescent, dirname, join, matchesGlob, relative, resolve } from '../path.js';
 import '../polyfills.js';
 import { normalizeOptions, normalizePath, normalizeTime, validateFD } from '../utils.js';
@@ -53,7 +53,7 @@ import { checkAccess } from '../vfs/config.js';
 import type { Handle } from '../vfs/file.js';
 import { deleteFD, fromFD, toFD } from '../vfs/file.js';
 import * as flags from '../vfs/flags.js';
-import { _statfs, resolveMount } from '../vfs/shared.js';
+import { _statfs, assertEntryWritable, resolveMount } from '../vfs/shared.js';
 import { emitChange, FSWatcher } from '../vfs/watchers.js';
 import { Dir, Dirent } from './dir.js';
 import { createInterface } from './readline.js';
@@ -825,9 +825,11 @@ truncate satisfies typeof promises.truncate;
 export async function unlink(this: V_Context, path: fs.PathLike): Promise<void> {
 	path = normalizePath.call(this, path);
 	const $ex = { syscall: 'unlink', path };
-	const { fs, cache, path: resolved } = await _async.resolve(this, path, true, $ex);
+	const target = await _async.resolve(this, path, true, $ex);
+	const { fs, cache, path: resolved } = target;
 
 	const stats = await cache.stat(resolved).catch(rethrow($ex));
+	assertEntryWritable(target, $ex);
 	assertRemovable(this, await cache.stat(dirname(resolved)).catch(rethrow($ex)), stats, $ex);
 
 	using _ = await cache.lock(dirname(resolved), 'rw');
@@ -945,7 +947,8 @@ appendFile satisfies typeof promises.appendFile;
 export async function rmdir(this: V_Context, path: fs.PathLike): Promise<void> {
 	path = normalizePath.call(this, path);
 
-	const { fs, cache, path: resolved } = await _async.resolve(this, path, true);
+	const target = await _async.resolve(this, path, true);
+	const { fs, cache, path: resolved } = target;
 	const $ex = { syscall: 'rmdir', path };
 
 	const stats = await cache.stat(resolved).catch(rethrow($ex));
@@ -953,7 +956,7 @@ export async function rmdir(this: V_Context, path: fs.PathLike): Promise<void> {
 	if (!stats) throw UV('ENOENT', $ex);
 
 	if (!isDirectory(stats)) throw UV('ENOTDIR', $ex);
-
+	assertEntryWritable(target, $ex);
 	assertRemovable(this, await cache.stat(dirname(resolved)).catch(rethrow($ex)), stats, $ex);
 
 	using _ = await cache.lock(dirname(resolved), 'rw');
@@ -1258,6 +1261,10 @@ export async function access(this: V_Context, path: fs.PathLike, mode: number = 
 	if (!checkAccess) return;
 	const stats = await stat.call<V_Context, [fs.PathLike], Promise<Stats>>(this, path);
 	if (!stats.hasAccess(mode, this)) throw UV('EACCES', 'access', path.toString());
+	if (!(mode & constants.W_OK)) return;
+	path = normalizePath.call(this, path);
+	const { fs, stats: inode, mount } = await _async.resolve(this, path);
+	assertWritable(fs, inode, { syscall: 'access', path }, mount);
 }
 access satisfies typeof promises.access;
 

@@ -12,7 +12,7 @@ import { encodeUTF8 } from 'utilium';
 import * as constants from '../constants.js';
 import { contextOf } from '../internal/contexts.js';
 import { wrap } from '../internal/error.js';
-import { assertRemovable, hasAccess, isDirectory } from '../internal/inode.js';
+import { assertRemovable, assertWritable, hasAccess, isDirectory } from '../internal/inode.js';
 import { _globDescent, dirname, join, matchesGlob, relative, resolve } from '../path.js';
 import { normalizeOptions, normalizePath, normalizeTime } from '../utils.js';
 import {
@@ -37,7 +37,7 @@ import {
 import { checkAccess } from '../vfs/config.js';
 import { deleteFD, fromFD, toFD } from '../vfs/file.js';
 import * as flags from '../vfs/flags.js';
-import { _statfs, resolveMount } from '../vfs/shared.js';
+import { _statfs, assertEntryWritable, resolveMount } from '../vfs/shared.js';
 import * as _sync from '../vfs/sync.js';
 import { emitChange } from '../vfs/watchers.js';
 import { Dir, Dirent } from './dir.js';
@@ -119,9 +119,12 @@ truncateSync satisfies typeof fs.truncateSync;
 
 export function unlinkSync(this: V_Context, path: fs.PathLike): void {
 	path = normalizePath.call(this, path);
-	const { fs, cache, path: resolved } = _sync.resolve(this, path, true, { syscall: 'unlink', path });
+	const target = _sync.resolve(this, path, true, { syscall: 'unlink', path });
+	const { fs, cache, path: resolved } = target;
 	try {
-		assertRemovable(this, cache.statSync(dirname(resolved)), cache.statSync(resolved));
+		const stats = cache.statSync(resolved);
+		assertEntryWritable(target);
+		assertRemovable(this, cache.statSync(dirname(resolved)), stats);
 		using _ = cache.lockSync(dirname(resolved), 'rw');
 		cache.get(resolved)?.prepareRemovalSync(resolved);
 		fs.unlinkSync(resolved);
@@ -417,10 +420,12 @@ futimesSync satisfies typeof fs.futimesSync;
 
 export function rmdirSync(this: V_Context, path: fs.PathLike): void {
 	path = normalizePath.call(this, path);
-	const { fs, cache, path: resolved } = _sync.resolve(this, path, true);
+	const target = _sync.resolve(this, path, true);
+	const { fs, cache, path: resolved } = target;
 
 	const stats = cache.statSync(resolved, { path, syscall: 'rmdir' });
 	if (!isDirectory(stats)) throw UV('ENOTDIR', 'rmdir', path);
+	assertEntryWritable(target, { syscall: 'rmdir', path });
 	assertRemovable(this, cache.statSync(dirname(resolved), { path, syscall: 'rmdir' }), stats, { syscall: 'rmdir', path });
 
 	using _ = cache.lockSync(dirname(resolved), 'rw');
@@ -597,6 +602,10 @@ export function accessSync(this: V_Context, path: fs.PathLike, mode: number = 0o
 	if (!hasAccess(this, statSync.call<V_Context, [fs.PathLike], Stats>(this, path), mode)) {
 		throw new Exception(Errno.EACCES);
 	}
+	if (!(mode & constants.W_OK)) return;
+	path = normalizePath.call(this, path);
+	const { fs, stats, mount } = _sync.resolve(this, path);
+	assertWritable(fs, stats, { syscall: 'access', path }, mount);
 }
 accessSync satisfies typeof fs.accessSync;
 

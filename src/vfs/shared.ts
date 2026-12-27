@@ -2,16 +2,18 @@
 // Utilities and shared data
 
 import type * as fs from 'node:fs';
-import type { V_Context } from '../context.js';
+import type { FSContext, V_Context } from '../context.js';
 import type { FileSystem } from '../internal/filesystem.js';
 import type { InodeLike } from '../internal/inode.js';
+import type { Mount, MountOptions } from '../internal/mounts.js';
 
-import { Errno, Exception, withErrno, type ExceptionExtra } from 'kerium';
+import { Errno, Exception, UV, withErrno, type ExceptionExtra } from 'kerium';
 import { alert, crit, debug, err, info, notice, warn } from 'kerium/log';
 import { InMemory } from '../backends/memory.js';
 import { size_max } from '../constants.js';
 import { contextOf } from '../internal/contexts.js';
 import { withExceptionContext } from '../internal/error.js';
+import { assertWritable } from '../internal/inode.js';
 import { join, resolve } from '../path.js';
 import { normalizePath } from '../utils.js';
 import { cacheOf, caches, VCache } from './vcache.js';
@@ -24,7 +26,7 @@ mount('/', InMemory.create({ label: 'root' }));
  * @category Backends and Configuration
  * @internal
  */
-export function mount(this: V_Context, mountPoint: string, fs: FileSystem): void {
+export function mount(this: V_Context, mountPoint: string, fs: FileSystem, options?: MountOptions): void {
 	const $ = contextOf(this);
 	if (mountPoint[0] != '/') mountPoint = '/' + mountPoint;
 
@@ -32,7 +34,7 @@ export function mount(this: V_Context, mountPoint: string, fs: FileSystem): void
 	if ($.mounts.has(mountPoint)) throw err(withErrno('EINVAL', 'Mount point is already in use: ' + mountPoint));
 
 	fs._mountPoint = mountPoint;
-	$.mounts.set(mountPoint, fs);
+	$.mounts.set(mountPoint, fs, options);
 	caches.getOrInsertComputed(fs.uuid, () => new VCache(fs));
 	info(`Mounted ${fs.name} on ${mountPoint}`);
 	debug(`${fs.name} attributes: ${[...fs.attributes].map(([k, v]) => (v !== undefined && v !== null ? k + '=' + v : k)).join(', ')}`);
@@ -45,6 +47,11 @@ export function mount(this: V_Context, mountPoint: string, fs: FileSystem): void
 export async function flush(fs: FileSystem): Promise<void> {
 	await caches.get(fs.uuid)?.sync();
 	await fs.sync();
+}
+
+/** Get rid of what is cached of a file system, unless it is still mounted somewhere else */
+function clearCache($: FSContext, fs: FileSystem): void {
+	if (!$.mounts.values().some(({ uuid }) => uuid == fs.uuid)) caches.delete(fs.uuid);
 }
 
 /**
@@ -68,8 +75,8 @@ export async function umount(this: V_Context, mountPoint: string): Promise<void>
 	} catch (e) {
 		crit(`Failed to flush ${mountPoint} while unmounting: ${Error.isError(e) ? e.message : String(e)}`);
 	}
-	caches.delete(fs.uuid);
 	$.mounts.delete(mountPoint);
+	clearCache($, fs);
 	notice('Unmounted ' + mountPoint);
 }
 
@@ -89,10 +96,12 @@ export function umountSync(this: V_Context, mountPoint: string): void {
 		return;
 	}
 
+	$.mounts.delete(mountPoint);
+
 	try {
 		caches.get(fs.uuid)?.syncSync();
 		fs.syncSync();
-		caches.delete(fs.uuid);
+		clearCache($, fs);
 	} catch {
 		warn(`Could not flush to ${mountPoint} synchronously.`);
 		flush(fs)
@@ -100,10 +109,9 @@ export function umountSync(this: V_Context, mountPoint: string): void {
 				() => info('Synced all changes to ' + mountPoint),
 				(e: unknown) => crit(`Failed to flush ${mountPoint} after unmounting: ${Error.isError(e) ? e.message : String(e)}`),
 			)
-			.finally(() => caches.delete(fs.uuid));
+			.finally(() => clearCache($, fs));
 	}
 
-	$.mounts.delete(mountPoint);
 	notice('Unmounted ' + mountPoint);
 }
 
@@ -115,6 +123,7 @@ export interface ResolvedMount {
 	cache: VCache;
 	path: string;
 	mountPoint: string;
+	mount: Mount;
 	root: string;
 }
 
@@ -126,6 +135,15 @@ export interface ResolvedPath extends ResolvedMount {
 	fullPath: string;
 	/** Stats */
 	stats?: InodeLike;
+}
+
+/**
+ * Throws `EROFS` if entries can not be changed through the mount, or `EBUSY` if the path is where something is mounted
+ * @internal @hidden
+ */
+export function assertEntryWritable({ fs, mount, path }: ResolvedMount, extra?: ExceptionExtra): void {
+	assertWritable(fs, undefined, extra, mount);
+	if (path == mount.prefix) throw UV('EBUSY', extra);
 }
 
 /**
@@ -166,20 +184,17 @@ export function resolveMount(path: string, ctx: V_Context, extra?: ExceptionExtr
 	const _exceptionContext = { path, ...extra };
 	path = normalizePath(join(root, path), true);
 	path = resolve.call(ctx, path);
-	const sortedMounts = [...mounts].sort((a, b) => (a[0].length > b[0].length ? -1 : 1)); // descending order of the string length
-	for (const [mountPoint, fs] of sortedMounts) {
-		// We know path is normalized, so it would be a substring of the mount point.
-		if (!_isParentOf(mountPoint, path)) continue;
-		path = path.slice(mountPoint.length > 1 ? mountPoint.length : 0); // Resolve the path relative to the mount point
-		if (path === '') path = '/';
-		const case_fold = fs.attributes.get('case_fold');
-		if (case_fold === 'lower') path = path.toLowerCase();
-		if (case_fold === 'upper') path = path.toUpperCase();
+	const mount = mounts.mountOf(path);
+	if (!mount) throw alert(new Exception(Errno.EIO, 'No file system for ' + path));
 
-		return { fs: withExceptionContext(fs, _exceptionContext), cache: cacheOf(fs), path, mountPoint, root };
-	}
+	const { fs, path: mountPoint, prefix } = mount;
+	path = path.slice(mountPoint.length > 1 ? mountPoint.length : 0); // Resolve the path relative to the mount point
+	const case_fold = fs.attributes.get('case_fold');
+	if (case_fold === 'lower') path = path.toLowerCase();
+	if (case_fold === 'upper') path = path.toUpperCase();
+	path = (prefix == '/' ? path : prefix + path) || '/';
 
-	throw alert(new Exception(Errno.EIO, 'No file system for ' + path));
+	return { fs: withExceptionContext(fs, _exceptionContext), cache: cacheOf(fs), path, mountPoint, mount, root };
 }
 
 /**
@@ -220,17 +235,6 @@ export function chroot(this: V_Context, path: string) {
 	}
 
 	$.root = join($.root, inner);
-}
-
-/**
- * @internal @hidden
- */
-function _isParentOf(parent: string, child: string): boolean {
-	if (parent === '/' || parent === child) return true;
-
-	if (!parent.endsWith('/')) parent += '/';
-
-	return child.startsWith(parent);
 }
 
 export type FileContents = ArrayBufferView | string;

@@ -11,6 +11,7 @@ import type * as xattr from '../vfs/xattr.js';
 import type { Credentials, CredentialsInit } from './credentials.js';
 import { createCredentials } from './credentials.js';
 import type { FileSystem } from './filesystem.js';
+import { MountTable } from './mounts.js';
 
 /**
  * Symbol used for context branding
@@ -51,7 +52,7 @@ export interface FSContext {
 	readonly children: FSContext[];
 
 	/** The mount table for this context */
-	readonly mounts: Map<string, FileSystem>;
+	mounts: MountTable;
 }
 
 export function isContext(obj: unknown): obj is FSContext {
@@ -93,7 +94,8 @@ export interface ContextInit {
 	pwd?: string;
 	credentials?: CredentialsInit;
 	umask?: number;
-	mounts?: Record<string, FileSystem>;
+	/** The mount table, which is copied. It is shared with the parent by default. */
+	mounts?: Readonly<Record<string, FileSystem>> | ReadonlyMap<string, FileSystem>;
 }
 
 /**
@@ -111,7 +113,7 @@ export const defaultContext: FSContext = {
 	descriptors: new Map(),
 	parent: null,
 	children: [],
-	mounts: new Map(),
+	mounts: new MountTable(),
 };
 
 export function contextOf($: unknown): FSContext {
@@ -171,7 +173,7 @@ export function createChildContext(parent: FSContext, init: ContextInit = {}): F
 		descriptors: new Map(),
 		parent: parent,
 		children: [],
-		mounts: mounts ? new Map(Object.entries(mounts)) : parent.mounts,
+		mounts: mounts ? new MountTable(mounts) : parent.mounts,
 	};
 
 	Object.defineProperties(ctx, {

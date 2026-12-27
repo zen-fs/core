@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { withErrno } from 'kerium';
 import type { FileSystem } from './filesystem.js';
+import type { Mount } from './mounts.js';
 import type { InodeLike } from './inode.js';
-import { InodeFlags } from './inode.js';
+import { assertWritable, InodeFlags } from './inode.js';
 
 /**
  * Inode flags (FS_IOC_GETFLAGS / FS_IOC_SETFLAGS)
@@ -101,12 +102,18 @@ function toFileFlags(flags: number): number {
 }
 
 function setFlags($: IoctlContext, flags: number): void {
+	assertWritable($.fs, undefined, undefined, $.mount);
 	if (flags & ~supportedFlags) throw withErrno('ENOTSUP', 'Unsupported file flags');
 
 	let value = 0;
 	for (const [file, inode] of flagPairs) if (flags & file) value |= inode;
 
 	$.inode.flags = (($.inode.flags || 0) & ~settableFlags) | value;
+}
+
+function setVersion($: IoctlContext, version: number): void {
+	assertWritable($.fs, undefined, undefined, $.mount);
+	$.inode.version = version;
 }
 
 /**
@@ -134,12 +141,14 @@ export enum IOC32 {
 
 /**
  * @category ioctl
+ * @todo [breaking] replace `fs` with required `mount`
  */
 export interface IoctlContext {
 	fs: FileSystem;
 	inode: InodeLike;
 	path: string;
 	file?: { position: number; flag: number };
+	mount?: Mount;
 }
 
 /**
@@ -205,11 +214,11 @@ export const ioctl_default_ops_async = {
 		await $.fs.touch($.path, $.inode);
 	},
 	async [IOC.SetVersion]($, version: number): Promise<void> {
-		$.inode.version = version;
+		setVersion($, version);
 		await $.fs.touch($.path, $.inode);
 	},
 	async [IOC32.SetVersion]($, version: number): Promise<void> {
-		$.inode.version = version;
+		setVersion($, version);
 		await $.fs.touch($.path, $.inode);
 	},
 } satisfies IoctlOps;
@@ -236,11 +245,11 @@ export const ioctl_default_ops_sync = {
 		$.fs.touchSync($.path, $.inode);
 	},
 	[IOC.SetVersion]($, version: number): void {
-		$.inode.version = version;
+		setVersion($, version);
 		$.fs.touchSync($.path, $.inode);
 	},
 	[IOC32.SetVersion]($, version: number): void {
-		$.inode.version = version;
+		setVersion($, version);
 		$.fs.touchSync($.path, $.inode);
 	},
 } satisfies IoctlOps;

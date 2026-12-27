@@ -16,6 +16,7 @@ import {
 	isCharacterDevice,
 	type InodeLike,
 } from '../internal/inode.js';
+import type { Mount } from '../internal/mounts.js';
 import '../polyfills.js';
 import { validateFD } from '../utils.js';
 import { cacheOf } from './vcache.js';
@@ -94,6 +95,7 @@ export class Handle {
 		public readonly internalPath: string,
 		public readonly flag: number,
 		public readonly vnode: VNode,
+		public readonly mount?: Mount,
 	) {}
 
 	protected get _isSync(): boolean {
@@ -101,11 +103,11 @@ export class Handle {
 	}
 
 	/**
-	 * Throws `EROFS` if the file system is read-only, where only the data of devices can be changed.
+	 * Throws `EROFS` if the file system or the mount is read-only, where only the data of devices can be changed.
 	 * @internal
 	 */
 	public assertWritable(syscall: string, data?: boolean): void {
-		assertWritable(this.fs, data ? this.inode : undefined, { syscall, path: this.path });
+		assertWritable(this.fs, data ? this.inode : undefined, { syscall, path: this.path }, this.mount);
 	}
 
 	/**
@@ -225,7 +227,7 @@ export class Handle {
 
 		using _ = this.vnode.lockSync('ro');
 
-		if (!(this.inode.flags! & InodeFlags.NoAtime) && !this.fs.attributes.has('no_atime')) {
+		if (!(this.inode.flags! & InodeFlags.NoAtime) && !this.fs.attributes.has('no_atime') && !this.mount?.readonly) {
 			this.vnode.metadataDirty = true;
 			this.inode.atimeMs = Date.now();
 		}
@@ -394,7 +396,7 @@ export class Handle {
 
 		using _ = await this.vnode.lock('ro');
 
-		if (!(this.inode.flags! & InodeFlags.NoAtime) && !this.fs.attributes.has('no_atime')) {
+		if (!(this.inode.flags! & InodeFlags.NoAtime) && !this.fs.attributes.has('no_atime') && !this.mount?.readonly) {
 			this.vnode.metadataDirty = true;
 			this.inode.atimeMs = Date.now();
 		}

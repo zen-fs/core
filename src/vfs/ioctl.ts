@@ -8,6 +8,7 @@
 
 import { setUVMessage, UV } from 'kerium';
 import type { PathOrFileDescriptor } from 'node:fs';
+import type { Mount } from '../internal/mounts.js';
 import type { V_Context } from '../context.js';
 import type { IoctlArgs, IoctlContext, IoctlDefaultAsyncOps, IoctlDefaultSyncOps, IoctlOps } from '../internal/ioctl.js';
 import { normalizePath } from '../utils.js';
@@ -27,12 +28,13 @@ export async function ioctl<const Command extends number, const Ops extends Ioct
 	command: Command,
 	...args: IoctlArgs<Ops[Command]>
 ): Promise<ReturnType<Ops[Command]>> {
-	let vcache: VCache, vnode: VNode, file: Handle | undefined;
+	let vcache: VCache, vnode: VNode, file: Handle | undefined, mount: Mount | undefined;
 
 	if (typeof path == 'number') {
 		file = fromFD(this, path);
 		vcache = cacheOf(file.fs);
 		vnode = file.vnode;
+		mount = file.mount;
 		// In the future we may need to use `vcache.ref(...)`
 		// For now this avoids some issues: touching vnode.paths, triggering the "referenced by more paths" error, and inode assignment
 		vnode.refs++;
@@ -41,6 +43,7 @@ export async function ioctl<const Command extends number, const Ops extends Ioct
 		const mnt = await resolveAsync(this, path, false, { syscall: 'ioctl', path });
 		if (!mnt.stats) throw UV('ENOENT', { syscall: 'ioctl', path });
 		vcache = mnt.cache;
+		mount = mnt.mount;
 		vnode = vcache.ref(mnt.path, vcache.get(mnt.path)?.inode ?? mnt.stats);
 	}
 
@@ -49,6 +52,7 @@ export async function ioctl<const Command extends number, const Ops extends Ioct
 		inode: vnode.inode,
 		path: vnode.path,
 		file,
+		mount,
 	};
 
 	try {
@@ -70,12 +74,13 @@ export function ioctlSync<const Command extends number, const Ops extends IoctlO
 	command: Command,
 	...args: IoctlArgs<Ops[Command]>
 ): ReturnType<Ops[Command]> {
-	let vcache: VCache, vnode: VNode, file: Handle | undefined;
+	let vcache: VCache, vnode: VNode, file: Handle | undefined, mount: Mount | undefined;
 
 	if (typeof path == 'number') {
 		file = fromFD(this, path);
 		vcache = cacheOf(file.fs);
 		vnode = file.vnode;
+		mount = file.mount;
 		// In the future we may need to use `vcache.ref(...)`
 		// For now this avoids some issues: touching vnode.paths, triggering the "referenced by more paths" error, and inode assignment
 		vnode.refs++;
@@ -84,6 +89,7 @@ export function ioctlSync<const Command extends number, const Ops extends IoctlO
 		const mnt = resolveSync(this, path, false, { syscall: 'ioctl', path });
 		if (!mnt.stats) throw UV('ENOENT', { syscall: 'ioctl', path });
 		vcache = mnt.cache;
+		mount = mnt.mount;
 		vnode = vcache.ref(mnt.path, vcache.get(mnt.path)?.inode ?? mnt.stats);
 	}
 
@@ -92,6 +98,7 @@ export function ioctlSync<const Command extends number, const Ops extends IoctlO
 		inode: vnode.inode,
 		path: vnode.path,
 		file,
+		mount,
 	};
 
 	try {

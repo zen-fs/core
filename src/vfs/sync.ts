@@ -18,7 +18,7 @@ import { checkAccess, resolveFullWalk } from './config.js';
 import { type Dirent, ifToDt } from './dir.js';
 import { Handle } from './file.js';
 import * as flags from './flags.js';
-import { maxSymlinks, resolveMount, walkComponents, type Walk } from './shared.js';
+import { assertEntryWritable, maxSymlinks, resolveMount, walkComponents, type Walk } from './shared.js';
 import { emitChange } from './watchers.js';
 
 /**
@@ -173,7 +173,7 @@ export function open($: V_Context, path: PathLike, opt: OpenOptions): Handle {
 		flag = flags.parse(opt.flag);
 
 	path = resolve($, path, opt.preserveSymlinks).fullPath;
-	const { fs, cache, path: resolved } = resolveMount(path, $);
+	const { fs, cache, path: resolved, mount } = resolveMount(path, $);
 
 	let stats: InodeLike | undefined;
 	try {
@@ -186,7 +186,7 @@ export function open($: V_Context, path: PathLike, opt: OpenOptions): Handle {
 		if (!(flag & constants.O_CREAT)) {
 			throw UV('ENOENT', 'open', path);
 		}
-		assertWritable(fs, undefined, { syscall: 'open', path });
+		assertWritable(fs, undefined, { syscall: 'open', path }, mount);
 		// Create the file
 		const parentPath = dirname(resolved);
 		const parentStats = cache.statSync(parentPath, { syscall: 'open', path });
@@ -213,10 +213,10 @@ export function open($: V_Context, path: PathLike, opt: OpenOptions): Handle {
 		// A new entry in the parent directory, which is a 'rename' event
 		emitChange($, 'rename', path);
 
-		return new Handle($, path, resolved, flag, cache.ref(resolved, inode));
+		return new Handle($, path, resolved, flag, cache.ref(resolved, inode), mount);
 	}
 
-	if (flag & (constants.O_WRONLY | constants.O_RDWR | constants.O_TRUNC)) assertWritable(fs, stats, { syscall: 'open', path });
+	if (flag & (constants.O_WRONLY | constants.O_RDWR | constants.O_TRUNC)) assertWritable(fs, stats, { syscall: 'open', path }, mount);
 
 	if (checkAccess && !hasAccess($, stats, flags.toMode(flag))) {
 		throw UV('EACCES', 'open', path);
@@ -225,7 +225,7 @@ export function open($: V_Context, path: PathLike, opt: OpenOptions): Handle {
 	if (flag & constants.O_EXCL) throw UV('EEXIST', 'open', path);
 	if (!opt.allowDirectory && isDirectory(stats)) throw UV('EISDIR', 'open', path);
 
-	const file = new Handle($, path, resolved, flag, cache.ref(resolved, stats));
+	const file = new Handle($, path, resolved, flag, cache.ref(resolved, stats), mount);
 
 	if (flag & constants.O_TRUNC) file.truncateSync(0);
 
@@ -252,7 +252,7 @@ export function mkdir(this: V_Context, path: PathLike, options: MkdirOptions = {
 	if (options.recursive && hasParentReference(original)) return mkdirEach.call(this, original, options.mode);
 
 	const { fullPath: realParent } = resolve(this, dirname(original), false, $ex);
-	const { fs, cache, path: target } = resolveMount(join(realParent, basename(original)), this, $ex);
+	const { fs, cache, path: target, mount } = resolveMount(join(realParent, basename(original)), this, $ex);
 
 	const followed = realParent != dirname(original);
 
@@ -266,7 +266,10 @@ export function mkdir(this: V_Context, path: PathLike, options: MkdirOptions = {
 	const __create = (path: string, resolved: string): InodeLike => {
 		const parentPath = dirname(resolved);
 
-		const parent = recursive && parentPath != '/' ? __create(dirname(path), parentPath) : cache.statSync(parentPath, $ex);
+		const parent =
+			recursive && resolved != mount.prefix && parentPath != mount.prefix
+				? __create(dirname(path), parentPath)
+				: cache.statSync(parentPath, $ex);
 
 		if (recursive) {
 			let existing: InodeLike | undefined;
@@ -288,6 +291,8 @@ export function mkdir(this: V_Context, path: PathLike, options: MkdirOptions = {
 		}
 
 		if (checkAccess && !hasAccess(this, parent, constants.W_OK | constants.X_OK)) throw UV('EACCES', 'mkdir', path);
+
+		if (mount.readonly || fs.attributes.has('no_write')) throw UV(fs.existsSync(resolved) ? 'EEXIST' : 'EROFS', 'mkdir', path);
 
 		using _ = cache.lockSync(parentPath, 'rw', parent);
 
@@ -385,6 +390,7 @@ export function rename(this: V_Context, oldPath: PathLike, newPath: PathLike): v
 	// A directory can not be moved inside itself
 	if (dst.path.startsWith(src.path + '/')) throw UV('EINVAL', $ex);
 	if (!src.stats) throw UV('ENOENT', $ex);
+	for (const entry of [src, dst]) assertEntryWritable(entry, $ex);
 
 	const srcDir = dirname(src.path);
 	const dstDir = dirname(dst.path);
@@ -448,6 +454,8 @@ export function link(this: V_Context, target: PathLike, link: PathLike): void {
 		if (!hasAccess(this, destStats, constants.W_OK)) throw UV('EACCES', $ex);
 	}
 
+	assertWritable(dst.fs, undefined, $ex, dst.mount);
+
 	using _ = cache.lockSync(dirname(dst.path), 'rw');
 	fs.linkSync(resolved, dst.path);
 	cache.link(resolved, dst.path);
@@ -465,9 +473,9 @@ export function stat(this: V_Context, path: PathLike, lstat: boolean): InodeLike
 		const parent = resolve(this, dir, false, extra);
 		if (parent.stats && isDirectory(parent.stats)) assertSearchable(this, parent.stats, extra);
 		const { root, mounts } = contextOf(this);
-		const mounted = base && mounts.get(join(root, parent.fullPath, base));
-		const fs = mounted || parent.fs;
-		const target = mounted ? '/' : join(parent.path, base);
+		const mounted = base ? mounts.getAt(join(root, parent.fullPath, base)) : undefined;
+		const fs = mounted?.fs ?? parent.fs;
+		const target = mounted?.prefix ?? join(parent.path, base);
 		try {
 			stats = cacheOf(fs).statSync(target);
 		} catch (e: any) {
@@ -485,9 +493,9 @@ export function stat(this: V_Context, path: PathLike, lstat: boolean): InodeLike
  * Opens a handle for changing metadata, which does not need read or write access to the file.
  */
 function _openMetadata($: V_Context, path: string, syscall: string, noFollow?: boolean): Handle {
-	const { fullPath, cache, path: resolved, stats } = resolve($, path, noFollow, { syscall });
+	const { fullPath, cache, path: resolved, stats, mount } = resolve($, path, noFollow, { syscall });
 	if (!stats) throw UV('ENOENT', syscall, path);
-	return new Handle($, fullPath, resolved, constants.O_RDONLY, cache.ref(resolved, stats));
+	return new Handle($, fullPath, resolved, constants.O_RDONLY, cache.ref(resolved, stats), mount);
 }
 
 export function chmod(this: V_Context, path: PathLike, mode: Mode, noFollow?: boolean): void {

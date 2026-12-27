@@ -4,7 +4,7 @@ import { rethrow, setUVMessage, UV } from 'kerium';
 import type { BufferEncodingOption, ObjectEncodingOptions } from 'node:fs';
 import type { V_Context } from '../context.js';
 import type { InodeLike } from '../internal/inode.js';
-import { Attributes, hasAccess } from '../internal/inode.js';
+import { assertWritable, Attributes, hasAccess } from '../internal/inode.js';
 import { normalizePath } from '../utils.js';
 import { checkAccess } from './config.js';
 import { R_OK, W_OK } from '../constants.js';
@@ -150,11 +150,12 @@ export function getSync(this: V_Context, path: string, name: Name, opt: Options 
  */
 export async function set(this: V_Context, path: string, name: Name, value: string | Uint8Array, opt: SetOptions = {}): Promise<void> {
 	path = normalizePath.call(this, path);
-	const { fs, cache, path: resolved } = await resolveAsync(this, path, opt.noFollow);
+	const { fs, cache, path: resolved, mount } = await resolveAsync(this, path, opt.noFollow);
 
 	checkName(this, name, path, 'xattr.set');
 	const inode = await cache.stat(resolved).catch(rethrow('xattr.set', path));
 
+	assertWritable(fs, undefined, { syscall: 'xattr.set', path }, mount);
 	if (checkAccess && !hasAccess(this, inode, W_OK)) throw UV('EACCES', 'xattr.set', path);
 
 	inode.attributes ??= new Attributes();
@@ -180,7 +181,7 @@ export async function set(this: V_Context, path: string, name: Name, value: stri
  */
 export function setSync(this: V_Context, path: string, name: Name, value: string | Uint8Array, opt: SetOptions = {}): void {
 	path = normalizePath.call(this, path);
-	const { fs, cache, path: resolved } = resolveSync(this, path, opt.noFollow);
+	const { fs, cache, path: resolved, mount } = resolveSync(this, path, opt.noFollow);
 
 	checkName(this, name, path, 'xattr.set');
 
@@ -191,6 +192,7 @@ export function setSync(this: V_Context, path: string, name: Name, value: string
 		throw setUVMessage(Object.assign(e, { path }));
 	}
 
+	assertWritable(fs, undefined, { syscall: 'xattr.set', path }, mount);
 	if (checkAccess && !hasAccess(this, inode, W_OK)) throw UV('EACCES', 'xattr.set', path);
 
 	inode.attributes ??= new Attributes();
@@ -218,11 +220,12 @@ export function setSync(this: V_Context, path: string, name: Name, value: string
  */
 export async function remove(this: V_Context, path: string, name: Name): Promise<void> {
 	path = normalizePath.call(this, path);
-	const { fs, cache, path: resolved } = await resolveAsync(this, path);
+	const { fs, cache, path: resolved, mount } = await resolveAsync(this, path);
 	checkName(this, name, path, 'xattr.remove');
 
 	const inode = await cache.stat(resolved).catch(rethrow('xattr.remove', path));
 
+	assertWritable(fs, undefined, { syscall: 'xattr.remove', path }, mount);
 	if (checkAccess && !hasAccess(this, inode, W_OK)) throw UV('EACCES', 'xattr.remove', path);
 
 	inode.attributes ??= new Attributes();
@@ -243,7 +246,7 @@ export async function remove(this: V_Context, path: string, name: Name): Promise
  */
 export function removeSync(this: V_Context, path: string, name: Name): void {
 	path = normalizePath.call(this, path);
-	const { fs, cache, path: resolved } = resolveSync(this, path);
+	const { fs, cache, path: resolved, mount } = resolveSync(this, path);
 	checkName(this, name, path, 'xattr.remove');
 
 	let inode: InodeLike;
@@ -253,6 +256,7 @@ export function removeSync(this: V_Context, path: string, name: Name): void {
 		throw setUVMessage(Object.assign(e, { path }));
 	}
 
+	assertWritable(fs, undefined, { syscall: 'xattr.remove', path }, mount);
 	if (checkAccess && !hasAccess(this, inode, W_OK)) throw UV('EACCES', 'xattr.remove', path);
 
 	inode.attributes ??= new Attributes();

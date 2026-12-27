@@ -9,6 +9,7 @@ import '../polyfills.js';
 import { checkAccess } from '../vfs/config.js';
 import { contextOf, type V_Context } from './contexts.js';
 import type { FileSystem } from './filesystem.js';
+import type { Mount } from './mounts.js';
 
 /**
  * Root inode
@@ -612,11 +613,12 @@ export function assertRemovable(
 }
 
 /**
- * Throws `EROFS` if `fs` is read-only, unless the change is to the data of `inode` and it is a device
+ * Throws `EROFS` if `fs` or the mount it is used through is read-only, unless the change is to the data of `inode` and it is a device
+ * @todo [breaking] replace `fs` with required `mount`
  * @internal
  */
-export function assertWritable(fs: FileSystem, inode: Pick<InodeLike, 'mode'> | undefined, extra?: ExceptionExtra): void {
-	if (!fs.attributes.has('no_write')) return;
+export function assertWritable(fs: FileSystem, inode: Pick<InodeLike, 'mode'> | undefined, extra?: ExceptionExtra, mount?: Mount): void {
+	if (!mount?.readonly && !fs.attributes.has('no_write')) return;
 	if (inode && (isCharacterDevice(inode) || isBlockDevice(inode))) return;
 	throw UV('EROFS', extra);
 }
