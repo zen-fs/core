@@ -2,6 +2,7 @@
 import { constants, CopyOnWrite, Fetch, FetchFS, Index, Inode, InMemory, configureSingle, defaultContext, fs, resolveMountConfig } from '@zenfs/core';
 import { setupLogs } from '@zenfs/devel/tests/logs';
 import { data } from '@zenfs/devel/tests/setup';
+import { decodeUTF8 } from 'utilium';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readdirSync } from 'node:fs';
@@ -106,6 +107,34 @@ suite('Fetch URLs', () => {
 		await Fetch.create({ baseUrl: `http://localhost:${(names_server.address() as AddressInfo).port}/base`, index: index.toJSON() });
 		names_server.close();
 		assert.deepEqual(requested, new Set(names.map(name => '/base/' + name)));
+	});
+});
+
+suite('Fetch caching up front', () => {
+	test('downloads are limited', async () => {
+		let active = 0,
+			most = 0;
+		const slow_server = createServer((_, response) => {
+			most = Math.max(most, ++active);
+			setTimeout(() => {
+				active--;
+				response.end('data');
+			}, 5);
+		}).listen(0);
+		await once(slow_server, 'listening');
+
+		const index = new Index();
+		index.set('/', new Inode({ ino: 0n, mode: constants.S_IFDIR | 0o755 }));
+		for (let i = 1; i <= 20; i++) index.set('/file' + i, new Inode({ ino: BigInt(i), mode: constants.S_IFREG | 0o644, size: 4 }));
+
+		const { port } = slow_server.address() as AddressInfo;
+		const fetched = await Fetch.create({ baseUrl: `http://localhost:${port}/`, index: index.toJSON(), maxDownloads: 4 });
+		slow_server.close();
+
+		assert.equal(most, 4);
+		const data = new Uint8Array(4);
+		fetched.readSync('/file20', data, 0, 4);
+		assert.equal(decodeUTF8(data), 'data');
 	});
 });
 

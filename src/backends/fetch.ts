@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 import { withErrno } from 'kerium';
+import { Semaphore } from 'kerium/locks';
 import { err, warn } from 'kerium/log';
 import { _throw, decodeUTF8 } from 'utilium';
 import { AsyncQueue } from 'utilium/async-queue';
@@ -56,6 +57,12 @@ export interface FetchOptions extends SharedConfig {
 	 * @default false
 	 */
 	remoteWrite?: boolean;
+
+	/**
+	 * How many files are downloaded at the same time when all of them are cached up front.
+	 * @default 32
+	 */
+	maxDownloads?: number;
 }
 
 /**
@@ -211,6 +218,7 @@ const _Fetch = {
 		baseUrl: { type: 'string', required: true },
 		requestInit: { type: 'object', required: false },
 		remoteWrite: { type: 'boolean', required: false },
+		maxDownloads: { type: 'number', required: false },
 	},
 
 	isAvailable(): boolean {
@@ -238,12 +246,14 @@ const _Fetch = {
 
 		if (options.cache !== undefined && !options.cache) return fs;
 
-		// Iterate over all of the files and cache their contents
-		for (const [path, node] of index) {
-			if (!(node.mode & S_IFREG)) continue;
-
-			await requests.get(baseUrl + path, { warn }, options.requestInit).catch(parseError);
-		}
+		const downloads = new Semaphore(options.maxDownloads ?? 32);
+		await Promise.all(
+			Array.from(index, async ([path, node]) => {
+				if (!(node.mode & S_IFREG)) return;
+				using _ = await downloads.get();
+				await requests.get(fs.url(path), { warn }, options.requestInit).catch(parseError);
+			}),
+		);
 
 		return fs;
 	},
