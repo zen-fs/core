@@ -192,6 +192,7 @@ export function resolveMount(path: string, ctx: V_Context, extra?: ExceptionExtr
 	const case_fold = fs.attributes.get('case_fold');
 	if (case_fold === 'lower') path = path.toLowerCase();
 	if (case_fold === 'upper') path = path.toUpperCase();
+	if (path == '/') path = '';
 	path = (prefix == '/' ? path : prefix + path) || '/';
 
 	return { fs: withExceptionContext(fs, _exceptionContext), cache: cacheOf(fs), path, mountPoint, mount, root };

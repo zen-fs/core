@@ -292,6 +292,15 @@ suite('Mounting part of a file system', () => {
 		assert.deepEqual(fs.readdirSync('/part'), ['file']);
 	});
 
+	test('a directory can be the root', async () => {
+		const context = bindContext({ mounts: { '/': InMemory.create({}) } });
+		context.mounts.set('/', shared, { prefix: '/deep/dir' });
+		assert.deepEqual(context.fs.readdirSync('/'), ['file']);
+		assert.deepEqual(await context.fs.promises.readdir('/'), ['file']);
+		assert.equal(context.fs.statSync('/').ino, fs.statSync('/whole/deep/dir').ino);
+		assert.equal(context.fs.readFileSync('/file', 'utf8'), 'data');
+	});
+
 	test('setting a file system directly mounts all of it', () => {
 		defaultContext.mounts.set('/part', shared);
 		assert.equal(defaultContext.mounts.get('/part'), shared);
