@@ -1,0 +1,9 @@
+{
+	"$schema": "./node_modules/oxlint/configuration_schema.json",
+	"extends": ["./node_modules/utilium/oxlint.json", "./node_modules/@zenfs/devel/oxlint.json"],
+	"ignorePatterns": ["tests/{fixtures,coverage,tmp}"],
+	"rules": {
+		"typescript/no-explicit-any": "off",
+		"typescript/no-generated-empty-object-type": "off"
+	}
+}

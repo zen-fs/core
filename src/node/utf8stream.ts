@@ -582,7 +582,10 @@ export class Utf8Stream extends EventEmitter<fs.Utf8StreamEventMap> implements N
 				this.#opening = false;
 
 				if (!this.#sync) this.emit('error', err);
-				else queueMicrotask(() => void (this.listenerCount('error') && this.emit('error', err)));
+				else
+					queueMicrotask(() => {
+						if (this.listenerCount('error')) this.emit('error', err);
+					});
 
 				return;
 			}

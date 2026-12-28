@@ -10,6 +10,7 @@ suite('Inode manipulation', () => {
 	assert.equal(inode.mode, 0o40755);
 
 	test('Copy to new Inode using constructor and spread', () => {
+		// oxlint-disable-next-line typescript/no-misused-spread
 		const newInode = new Inode({ ...inode });
 		assert.equal(newInode.mode, inode.mode);
 	});

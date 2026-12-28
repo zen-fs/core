@@ -1,6 +1,6 @@
-/* eslint-disable @typescript-eslint/no-misused-promises */
+/* oxlint-disable typescript/no-misused-promises */
 // SPDX-License-Identifier: LGPL-3.0-or-later
-/* eslint-disable @typescript-eslint/no-redundant-type-constituents */
+/* oxlint-disable typescript/no-redundant-type-constituents */
 import type { BufferView } from 'node:buffer';
 import type { Abortable } from 'node:events';
 import type * as fs from 'node:fs';
@@ -79,7 +79,7 @@ function _validateWatchQueue(maxQueue: unknown, overflow: unknown): void {
 /**
  * Creates an iterator that throws `error` when iterated, like an async generator that throws before its first `yield`.
  */
-// eslint-disable-next-line require-yield
+// oxlint-disable-next-line require-yield
 async function* rejectOnIteration(error: unknown): AsyncGenerator<never, undefined> {
 	throw error;
 }

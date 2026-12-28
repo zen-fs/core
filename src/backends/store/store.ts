@@ -150,7 +150,7 @@ export abstract class Transaction<T extends Store = Store> {
  * @category Stores and Transactions
  */
 export abstract class SyncTransaction<T extends Store = Store> extends Transaction<T> {
-	/* eslint-disable @typescript-eslint/require-await */
+	/* oxlint-disable typescript/require-await */
 
 	public async get(id: bigint, offset: number, end?: number): Promise<Uint8Array | undefined> {
 		return this.getSync(id, offset, end);
@@ -172,7 +172,7 @@ export abstract class SyncTransaction<T extends Store = Store> extends Transacti
 		return this.abortSync?.();
 	}
 
-	/* eslint-enable @typescript-eslint/require-await */
+	/* oxlint-enable typescript/require-await */
 }
 
 /**

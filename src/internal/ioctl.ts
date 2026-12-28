@@ -37,9 +37,9 @@ export enum FileFlag {
 	/** Encrypted file */
 	Encrypt = 0x00000800,
 	/** btree format dir */
+	// oxlint-disable-next-line typescript/no-duplicate-enum-values
 	Btree = 0x00001000,
 	/** hash-indexed directory */
-	// eslint-disable-next-line @typescript-eslint/no-duplicate-enum-values
 	Index = 0x00001000,
 	/** AFS directory */
 	IMagic = 0x00002000,

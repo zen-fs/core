@@ -22,7 +22,7 @@ export interface SyncMapStore extends Store {
 export class SyncMapTransaction extends SyncTransaction<SyncMapStore> {
 	declare public readonly store: SyncMapStore;
 
-	// eslint-disable-next-line @typescript-eslint/require-await
+	// oxlint-disable-next-line typescript/require-await
 	public async keys(): Promise<Iterable<bigint>> {
 		return this.store.keys();
 	}

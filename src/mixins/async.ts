@@ -290,6 +290,7 @@ export function Async<const T extends abstract new (...args: any[]) => FileSyste
 		_cacheSemaphore?: Semaphore;
 
 		/** Applies a change made by an async method to the cache */
+		// oxlint-disable-next-line no-unused-private-class-members
 		private _apply(key: (typeof _asyncFSKeys)[number], args: any[], result: unknown): void {
 			const cache = this._cache!;
 			switch (key) {

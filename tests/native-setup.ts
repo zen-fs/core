@@ -168,7 +168,7 @@ function mapError(error: unknown): unknown {
 	return error;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+// oxlint-disable-next-line typescript/no-unsafe-function-type
 function wrap(name: string, fn: Function, promise: boolean): Function {
 	const base = name.endsWith('Sync') ? name.slice(0, -4) : name;
 

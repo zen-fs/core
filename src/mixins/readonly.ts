@@ -32,7 +32,7 @@ export interface ReadonlyMixin {
  * Implements the non-readonly methods to throw `EROFS`
  * @category Internals
  */
-/* eslint-disable @typescript-eslint/require-await */
+/* oxlint-disable typescript/require-await */
 export function Readonly<T extends abstract new (...args: any[]) => FileSystem>(FS: T): Mixin<T, ReadonlyMixin> {
 	abstract class ReadonlyFS extends FS {
 		public constructor(...args: any[]) {
@@ -114,4 +114,4 @@ export function Readonly<T extends abstract new (...args: any[]) => FileSystem>(
 	}
 	return ReadonlyFS;
 }
-/* eslint-enable @typescript-eslint/require-await */
+/* oxlint-enable typescript/require-await */

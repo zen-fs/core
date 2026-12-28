@@ -167,7 +167,7 @@ export async function open($: V_Context, path: PathLike, opt: OpenOptions): Prom
 		flag = flags.parse(opt.flag);
 
 	const $ex = { syscall: 'open', path };
-	// eslint-disable-next-line prefer-const
+	// oxlint-disable-next-line prefer-const
 	let { fs, cache, path: resolved, stats, mount } = await resolve($, path, opt.preserveSymlinks, $ex);
 
 	if (!stats) {

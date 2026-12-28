@@ -61,7 +61,7 @@ export class SingleBufferTransaction extends SyncTransaction<SingleBufferStore> 
 		return this.store.copy(extent, offset, end);
 	}
 
-	// eslint-disable-next-line @typescript-eslint/require-await
+	// oxlint-disable-next-line typescript/require-await
 	public async keys(): Promise<Iterable<bigint>> {
 		this.readKeys = true;
 		const keys = new Set(this.index.keys());
