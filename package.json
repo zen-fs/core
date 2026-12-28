@@ -70,7 +70,7 @@
 		"utilium": "^3.14.0"
 	},
 	"devDependencies": {
-		"@zenfs/devel": "^3.0.0",
+		"@zenfs/devel": "^3.1.0",
 		"oxlint": "^1.100.0",
 		"oxlint-tsgolint": "^7.1.2000",
 		"prettier": "^3.2.5",
